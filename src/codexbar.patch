@@ -1,0 +1,293 @@
+diff --git a/apps/web/src/components/usage/UsageLimits.tsx b/apps/web/src/components/usage/UsageLimits.tsx
+index 3bd6bf09..5887d38b 100644
+--- a/apps/web/src/components/usage/UsageLimits.tsx
++++ b/apps/web/src/components/usage/UsageLimits.tsx
+@@ -433,5 +433,5 @@ export function UsageLimitsSection({
+       ];
+     }),
+   );
+-  return <UsageLimitsPooled presentations={selected} now={now} />;
++  return <UsageLimitsPooled presentations={selected} now={now} hiddenDrivers={hiddenDrivers} />;
+ }
+diff --git a/apps/web/src/components/usage/UsageLimitsPooled.tsx b/apps/web/src/components/usage/UsageLimitsPooled.tsx
+index 53431ca5..c75e43b5 100644
+--- a/apps/web/src/components/usage/UsageLimitsPooled.tsx
++++ b/apps/web/src/components/usage/UsageLimitsPooled.tsx
+@@ -28,6 +28,7 @@ import {
+   useState,
+ } from "react";
+
++import { codexBarLimits } from "../captains/codexBarLimits";
+ import { ensureLocalApi } from "../../localApi";
+ import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
+ import { cn } from "../../lib/utils";
+@@ -753,16 +754,18 @@ function ExternalUsageInfo({ link }: { readonly link: ExternalUsageLink }) {
+ }
+
+ function PoolSection({
++  title,
+   pool,
+   now,
+   links,
+ }: {
++  readonly title?: string | null | undefined;
+   readonly pool: LimitPool;
+   readonly now: number;
+   readonly links: readonly ExternalUsageLink[];
+ }) {
+   const color = barColor(pool.driver);
+-  const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
++  const label = title ?? providerClients.get(pool.driver)?.label ?? String(pool.driver);
+   const windows = displayLimitWindows(pool);
+   const m = useMessages();
+   return (
+@@ -801,9 +804,11 @@ function PoolSection({
+ }
+
+ export function UsageLimitsPooled({
++  hiddenDrivers,
+   presentations,
+   now,
+ }: {
++  readonly hiddenDrivers: ReadonlySet<LimitAccount["driver"]>;
+   readonly presentations: Parameters<typeof collectLimitAccounts>[0];
+   readonly now: number;
+ }) {
+@@ -812,10 +817,15 @@ export function UsageLimitsPooled({
+   const m = useMessages();
+   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
+   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
+-  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+-  const quotaSources = collectHttpQuotaSources(presentations);
+-  const notices = collectLimitNotices(presentations, m);
+-  const externalLinks = collectExternalUsageLinks(presentations, m);
++  const sources = collectHttpQuotaSources(presentations);
++  const codexBar = codexBarLimits(sources, hiddenDrivers);
++  // CodexBar doesn't expose a stable cross-host identity. Pooling could count a login twice.
++  const pools = codexBar
++    ? codexBar.accounts.flatMap((account) => collectLimitPools([account], now))
++    : collectLimitPools(collectLimitAccounts(presentations), now);
++  const quotaSources = codexBar ? [] : sources;
++  const notices = codexBar ? [] : collectLimitNotices(presentations, m);
++  const externalLinks = codexBar ? [] : collectExternalUsageLinks(presentations, m);
+   const unplacedLinks = externalLinks.filter(
+     (link) => !pools.some((pool) => pool.driver === link.driver),
+   );
+@@ -824,6 +834,7 @@ export function UsageLimitsPooled({
+       {pools.length === 0 &&
+       notices.length === 0 &&
+       externalLinks.length === 0 &&
++      !codexBar?.notes.length &&
+       quotaSources.length === 0 ? (
+         <p className="text-sm text-muted-foreground">
+           <T>No provider on the selected environments reports subscription limits.</T>
+@@ -831,8 +842,9 @@ export function UsageLimitsPooled({
+       ) : null}
+       <SegmentPopoverContext value={segmentPopover}>
+         {pools.map((pool) => (
+-          <Fragment key={pool.driver}>
++          <Fragment key={codexBar ? pool.accounts[0]?.key : pool.driver}>
+             <PoolSection
++              title={codexBar ? pool.accounts[0]?.displayName : undefined}
+               pool={pool}
+               now={now}
+               links={externalLinks.filter((link) => link.driver === pool.driver)}
+@@ -853,6 +865,19 @@ export function UsageLimitsPooled({
+           ) : null
+         }
+       </Popover>
++      {codexBar?.notes.length ? (
++        <dl className="divide-y divide-border/60 rounded-lg border border-border/60 px-4 text-sm">
++          {codexBar.notes.map(({ key, name, message }) => (
++            <div
++              key={key}
++              className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3"
++            >
++              <dt className="font-medium text-foreground">{name}</dt>
++              {message ? <dd className="text-muted-foreground tabular-nums">{message}</dd> : null}
++            </div>
++          ))}
++        </dl>
++      ) : null}
+       {quotaSources.map((source) => (
+         <section key={source.key} className="space-y-3 rounded-xl border p-4">
+           <h2 className="text-sm font-medium">{source.label}</h2>
+diff --git a/apps/web/src/components/usage/UsagePage.tsx b/apps/web/src/components/usage/UsagePage.tsx
+index e6fb34d7..8e1a44c3 100644
+--- a/apps/web/src/components/usage/UsagePage.tsx
++++ b/apps/web/src/components/usage/UsagePage.tsx
+@@ -48,6 +48,7 @@ import { isModelPickerOpen } from "../../modelPickerVisibility";
+ import { shortcutLabelForCommand } from "../../keybindings";
+ import type { EnvironmentUsageStatus } from "@t3tools/client-runtime/state/usage-selection";
+ import { useUsage } from "../../state/usage";
++import { waitForAtomValue } from "../../state/waitForAtomValue";
+ import { useAtomCommand } from "../../state/use-atom-command";
+ import {
+   enumerateDays,
+@@ -220,6 +221,29 @@ export function UsagePage() {
+   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
+   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
+     useState<ReadonlySet<EnvironmentId> | null>(null);
++  const presentationsWithProviders = useAtomValue(
++    environmentPresentations.presentationsWithProvidersAtom,
++  );
++  const codexBarFeeds = [...presentationsWithProviders].flatMap(([environmentId, presentation]) => {
++    if (selectedEnvironmentIds && !selectedEnvironmentIds.has(environmentId)) return [];
++    const config = presentation.serverConfig;
++    const source = config?.usageLimitSources?.find((item) => item.id === "http-codexbar");
++    if (
++      !source &&
++      !Object.entries(config?.settings.usageLimitSources ?? {}).some(
++        ([id, value]) => id === "http-codexbar" && value.enabled,
++      )
++    )
++      return [];
++    return [{ environmentId, source, connected: presentation.connection.phase === "connected" }];
++  });
++  const showingCodexBar = showingLimits && codexBarFeeds.length > 0;
++  const updatingCodexBar =
++    showingCodexBar &&
++    codexBarFeeds.some(
++      ({ source, connected }) =>
++        connected && source?.quotaAccounts?.some((row) => row.id === "refreshing"),
++    );
+   const hiddenProviders = new Set(preferences.hiddenProviders);
+   const { days: windowDays, window } = windowSelection;
+   const isPast24Hours = windowDays === 1;
+@@ -230,16 +254,13 @@ export function UsagePage() {
+     shown,
+     isPartial,
+     refresh,
+-  } = useUsage(window, selectedEnvironmentIds, hiddenProviders);
++  } = useUsage(window, selectedEnvironmentIds, hiddenProviders, showingCodexBar);
+   const merged = shown?.merged ?? answeredUsage;
+   const shownWindow = shown?.window ?? window;
+   const shownHourly = shownWindow.resolution === "hour";
+   const refreshingUsage = isRefreshing && !showingLimits;
+   const showingKept = shown !== null && shown.window !== window;
+   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+-  const presentationsWithProviders = useAtomValue(
+-    environmentPresentations.presentationsWithProvidersAtom,
+-  );
+   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
+     reportFailure: false,
+   });
+@@ -274,9 +295,43 @@ export function UsagePage() {
+     if (nextMetric === "limits") setLimitsNow(Date.now());
+     updatePreferences({ metric: nextMetric });
+   };
+-  const refreshLimits = (automatic = false) =>
++  const refreshLimits = async (automatic = false) => {
++    if (showingCodexBar) {
++      // Quotas arrive on the config stream before the unrelated provider probes finish.
++      await Promise.all(
++        codexBarFeeds.map(async ({ environmentId, source, connected }) => {
++          if (!connected) return;
++          if (
++            automatic &&
++            !updatingCodexBar &&
++            source &&
++            !source.error &&
++            Date.now() - Date.parse(source.checkedAt) < 15000
++          )
++            return;
++          const request = refreshProviders({
++            environmentId,
++            input: { limitsOnly: true, fresh: false },
++          });
++          await Promise.race([
++            request,
++            waitForAtomValue({
++              registry: appAtomRegistry,
++              atom: environmentPresentations.presentationsWithProvidersAtom,
++              predicate: (next) =>
++                next
++                  .get(environmentId)
++                  ?.serverConfig?.usageLimitSources?.find((item) => item.id === "http-codexbar")
++                  ?.checkedAt !== source?.checkedAt,
++              timeoutMs: 2500,
++            }),
++          ]);
++        }),
++      );
++      return;
++    }
+     // Settled so the timestamp still advances when a refresh throws.
+-    settlePromise(() =>
++    return settlePromise(() =>
+       Promise.all(
+         Array.from(presentations, ([environmentId, presentation]) => {
+           if (selectedEnvironmentIds !== null && !selectedEnvironmentIds.has(environmentId)) return;
+@@ -297,6 +352,7 @@ export function UsagePage() {
+       setLimitsNow(Date.now());
+       if (!AsyncResult.isSuccess(result)) throw Cause.squash(result.cause);
+     });
++  };
+   const onUsageKeyDown = useEffectEvent((event: KeyboardEvent) => {
+     if (
+       event.defaultPrevented ||
+@@ -337,6 +393,7 @@ export function UsagePage() {
+       refreshingRef.current = true;
+       setIsRefreshing(true);
+       void refreshLimits().finally(() => {
++        if (showingCodexBar) setLimitsNow(Date.now());
+         refreshingRef.current = false;
+         setIsRefreshing(false);
+       });
+@@ -376,6 +433,17 @@ export function UsagePage() {
+     if (showingLimits && connectedLimitsEnvironments) autoRefreshLimits();
+   }, [showingLimits, connectedLimitsEnvironments]);
+
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the local feed publishes cached bars first and completes its slow provider reads out of band
++  useEffect(() => {
++    if (!updatingCodexBar) return;
++    const first = globalThis.setTimeout(autoRefreshLimits, 1800);
++    const timer = globalThis.setInterval(autoRefreshLimits, 5000);
++    return () => {
++      globalThis.clearTimeout(first);
++      globalThis.clearInterval(timer);
++    };
++  }, [updatingCodexBar]);
++
+   const days = enumerateDays(shownWindow.sinceDay, shownWindow.untilDay);
+   const hours =
+     shownWindow.sinceTime === undefined || shownWindow.untilTime === undefined
+diff --git a/apps/web/src/state/usage.ts b/apps/web/src/state/usage.ts
+index 57786711..aaf7b354 100644
+--- a/apps/web/src/state/usage.ts
++++ b/apps/web/src/state/usage.ts
+@@ -27,7 +27,7 @@ import { environmentSession, readEnvironmentScope, sessionHasScope } from "./ses
+
+ const usageByWindowAtom = Atom.family((windowKey: string) =>
+   Atom.make((get): readonly EnvironmentUsageStatus[] => {
+-    const input = JSON.parse(windowKey) as UsageSummaryInput;
++    const input = windowKey === "limits" ? null : (JSON.parse(windowKey) as UsageSummaryInput);
+     const presentations = get(environmentPresentations.presentationsAtom);
+
+     const statuses: EnvironmentUsageStatus[] = [];
+@@ -42,7 +42,7 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
+         },
+         mSource,
+       );
+-      if (!access.canReadDiagnostics) {
++      if (!access.canReadDiagnostics || input === null) {
+         statuses.push({
+           environmentId,
+           label: presentation.entry.target.label,
+@@ -116,6 +116,7 @@ export function useUsage(
+   input: UsageSummaryInput,
+   selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null = null,
+   hiddenProviders: ReadonlySet<UsageProviderKind> = NO_HIDDEN_PROVIDERS,
++  limitsOnly = false,
+ ): UsageView {
+   const windowKey = JSON.stringify({
+     sinceDay: input.sinceDay,
+@@ -125,7 +126,7 @@ export function useUsage(
+     sinceTime: input.sinceTime,
+     untilTime: input.untilTime,
+   });
+-  const atom = usageByWindowAtom(windowKey);
++  const atom = usageByWindowAtom(limitsOnly ? "limits" : windowKey);
+   const marked = useAtomValue(atom);
+   const m = useMessages();
+   const locale = useLocale();
