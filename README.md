@@ -2,6 +2,8 @@
 
 Permanent agents that live at the top of your T3 Code sidebar. Each one has a job, a face, and its own crew of threads.
 
+This fork of [SoulSniper-V2/captains](https://github.com/SoulSniper-V2/captains) adds [CodexBar subscription limits](#show-codexbar-limits-on-macos) to T3 Code’s Usage page. The quota helper is optional.
+
 ![T3 Code with six pixel captains at the top of the sidebar and a dithered planet behind the composer](media/window.webp)
 
 > **Unofficial.** Captains is a custom frontend for [T3 Code](https://github.com/pingdotgg/t3code), made by [@be_arsh](https://x.com/be_arsh). It isn't affiliated with or endorsed by T3 Tools, Inc.
@@ -27,7 +29,7 @@ You don't fork the app. T3 Code has a menu item, **View → Use Custom Frontend�
 You need [T3 Code](https://t3.codes) on desktop, git, and [Vite+](https://viteplus.dev/guide/), the tool T3 Code builds with.
 
 ```sh
-git clone https://github.com/SoulSniper-V2/captains.git
+git clone https://github.com/edlsh/captains.git
 cd captains
 ./install.sh
 ```
@@ -42,12 +44,12 @@ It finds your T3 Code version, downloads the matching source, adds Captains and 
 Or paste this into a T3 Code thread:
 
 ```text
-Install https://github.com/SoulSniper-V2/captains for me. Read install.sh
+Install https://github.com/edlsh/captains for me. Read install.sh
 first and tell me what it does, then run it and give me the folder to
 paste into View → Use Custom Frontend.
 ```
 
-**Read the code before you trust it.** A custom frontend runs with your desktop app's permissions: it can read your conversations and run commands. That goes for this one too. Everything Captains adds is in [`src`](src).
+**Read the code before you trust it.** A custom frontend runs with your desktop app's permissions: it can read your conversations and run commands. That goes for this one too. The frontend changes are in [`src`](src). The optional usage helper is in [`codexbar`](codexbar).
 
 To go back, choose **View → Restore Bundled Frontend**.
 
@@ -63,6 +65,37 @@ The app updates itself. This frontend stays at the version you built, so run it 
 
 ```sh
 git pull && ./install.sh
+```
+
+## Show CodexBar limits on macOS
+
+Enable your providers in CodexBar and check that they report usage there. This requires a T3 build with HTTP quota sources and a CodexBar version that supports `codexbar dashboard`. After you build Captains, run this from the fork with T3 Code open and Node 24 or newer installed. Set `CAPTAINS_DIR` if you built the frontend outside `~/t3code-captains`.
+
+```sh
+node --experimental-import-meta-resolve codexbar/install.mjs --check
+node --experimental-import-meta-resolve codexbar/install.mjs
+```
+
+Open **Usage → Limits**. When the selected environments include a CodexBar feed, it supplies all the bars. Enable additional providers in CodexBar. T3's model picker stays the same.
+
+The bars keep T3’s colors where available. Other providers use CodexBar’s accent or its monochrome treatment. Click a bar for reset details. Providers without a quota appear below the bars. If you see **Unavailable in CodexBar**, check that provider’s sign-in there.
+
+**Refresh limits** keeps the current bars visible while the readings update. The helper checks up to four providers at a time and reuses recent readings for 15 seconds. It refreshes the full dashboard at login and every three minutes while T3 is polling. Removing the source restores T3’s original view and reset credit controls.
+
+The installer registers an HTTP quota source on the running local T3 server. A macOS LaunchAgent runs the helper on `127.0.0.1:59743`. T3 stores the access token. The helper keeps a digest for verification and saves the last dashboard’s quota rows in `~/Library/Caches/local.t3-codexbar/limits.json`. It ignores readings older than 20 minutes. The cache includes spend when available. Other clients connected to this T3 environment can see these readings.
+
+To update the helper after pulling changes, run these commands from the fork.
+
+```sh
+cp codexbar/bridge.mjs codexbar/quotas.mjs "$HOME/Library/Application Support/Captains/CodexBar/"
+launchctl kickstart -k "gui/$(id -u)/local.t3-codexbar"
+```
+
+To disconnect, remove **CodexBar** in **Settings → Providers → Usage providers**. Stop the helper and move its login item out of LaunchAgents.
+
+```sh
+launchctl bootout "gui/$(id -u)/local.t3-codexbar"
+mv "$HOME/Library/LaunchAgents/local.t3-codexbar.plist" "$HOME/Library/Application Support/Captains/CodexBar/"
 ```
 
 ## The dithered planet

@@ -54,7 +54,14 @@ Paste this into an agent:
   resolve the conflicts, keeping what Captains does. Run vp i, type check
   apps/web, then build it with: vp build --outDir $dir/dist"
 fi
-git apply "$patch"
+limits="$here/src/codexbar.patch"
+if grep -q 'collectHttpQuotaSources' apps/web/src/components/usage/UsageLimitsPooled.tsx 2>/dev/null; then
+  git apply --check "$limits" || die "The CodexBar limits patch needs updating for T3 Code $version."
+  git apply "$patch" "$limits"
+else
+  say "This T3 Code version lacks HTTP quota sources. Building the sidebar only."
+  git apply "$patch"
+fi
 cp -R "$here/src/captains" apps/web/src/components/
 grep -qx '/dist' .git/info/exclude 2>/dev/null || { mkdir -p .git/info; echo '/dist' >> .git/info/exclude; }
 git add -A apps/web/src
