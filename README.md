@@ -2,7 +2,7 @@
 
 Permanent agents that live at the top of your T3 Code sidebar. Each one has a job, a face, and its own crew of threads.
 
-This fork of [SoulSniper-V2/captains](https://github.com/SoulSniper-V2/captains) adds [CodexBar subscription limits](#show-codexbar-limits-on-macos) to T3 Code’s Usage page. The quota helper is optional.
+This fork of [SoulSniper-V2/captains](https://github.com/SoulSniper-V2/captains) adds [Pi tool views](#pi-scripts-tasks-and-questions) and optional [CodexBar subscription limits](#show-codexbar-limits-on-macos).
 
 ![T3 Code with six pixel captains at the top of the sidebar and a dithered planet behind the composer](media/window.webp)
 
@@ -13,41 +13,45 @@ You don't fork the app. T3 Code has a menu item, **View → Use Custom Frontend�
 ## What you get
 
 - **Captains.** Give an agent one job and pin it as a tile. The threads it starts stay under it.
+- **A chief of staff.** Captains can give each other work and send back the result. Ask the chief for something, and it goes to whichever captain owns that job.
+- **Ready-made captains.** Start from a chief of staff, bug fixer, reviewer or changelog writer, and change what you like.
 - **Drag to hand off.** Drop any thread on a captain and it joins that captain's crew.
 - **18 pixel faces.** They blink, and they light up while they work.
-- **Hover for the news.** The last thing a captain said, and what its crew is doing.
+- **Hover for the news.** What a captain is doing right now, the last thing it said, and what its crew is up to.
 - **Sections.** Group threads by hand, with an icon and a color. Running threads collect under Working.
 - **Routines and a calendar.** Wake a captain on a schedule and see the week ahead.
 - **A Customize panel.** Big tiles, small tiles or a list. Full, compact or one-line threads. Turn off what you don't want.
 
 | | |
 | --- | --- |
-| ![Hovering a captain shows its last message and its threads](media/captains.webp) | ![Making a new captain: face, color, name and job](media/new-captain.webp) |
+| ![Hovering a captain shows its last message and its threads](media/captains.webp) | ![Making a chief of staff: ready-made captains, face, color, name, job and routine](media/new-captain.webp) |
 
 ## Install
 
-You need [T3 Code](https://t3.codes) on desktop, git, and [Vite+](https://viteplus.dev/guide/), the tool T3 Code builds with.
+You need [T3 Code](https://t3.codes) on desktop. Paste this into any T3 Code thread, and your agent does the rest:
 
-```sh
-git clone https://github.com/edlsh/captains.git
-cd captains
-./install.sh
+```text
+Install Captains for me: https://github.com/edlsh/captains
+
+Read install.sh first and tell me in a few lines what it does. Then run
+it. It finds my T3 Code version by itself and takes a few minutes. When
+it's done, give me the path it printed and the clicks that are left.
 ```
 
-It finds your T3 Code version, downloads the matching source, adds Captains and builds it into `~/t3code-captains/dist`. It also adds the Moonlight theme, unless you already have it. That takes a few minutes the first time. Then, in T3 Code:
+Or run it yourself:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/edlsh/captains/main/install.sh | bash
+```
+
+Then, in T3 Code:
 
 1. Open **View → Use Custom Frontend…**
-2. Paste the path the script printed.
+2. Paste the path the installer printed (normally `~/t3code-captains/dist`).
 3. Choose **Trust and Use**.
 4. For the dithered planet, pick **Moonlight** in **Settings → Appearance**.
 
-Or paste this into a T3 Code thread:
-
-```text
-Install https://github.com/edlsh/captains for me. Read install.sh
-first and tell me what it does, then run it and give me the folder to
-paste into View → Use Custom Frontend.
-```
+It downloads the source of the T3 Code version you have, adds Captains and builds it into `~/t3code-captains`. If you don't have [Vite+](https://viteplus.dev/guide/), the tool T3 Code builds with, it keeps a private copy in `~/.captains` and leaves your shell alone. It also adds the Moonlight theme, unless you already have it.
 
 **Read the code before you trust it.** A custom frontend runs with your desktop app's permissions: it can read your conversations and run commands. That goes for this one too. The frontend changes are in [`src`](src). The optional usage helper is in [`codexbar`](codexbar).
 
@@ -55,17 +59,15 @@ To go back, choose **View → Restore Bundled Frontend**.
 
 ### Versions
 
-Checked against v0.1.17 and the nightlies from v0.1.18-nightly.20261219.6491 to v0.1.18-nightly.20261222.6600. If T3 Code changes the same lines, the script stops and gives you a prompt to paste into an agent.
+The sidebar supports v0.1.17 and newer. If a nightly changes the sidebar, the installer can fall back to an earlier build. Older versions may lack Pi or CodexBar support. On builds with HTTP quota sources, installation stops if either integration patch no longer fits.
 
-I've only run the installer on macOS. On Linux, pass your version: `./install.sh 0.1.17`.
+I've only run the installer on macOS. On Linux, add your version: `curl -fsSL https://raw.githubusercontent.com/edlsh/captains/main/install.sh | bash -s -- 0.1.17`
 
 ### When T3 Code updates
 
-The app updates itself. This frontend stays at the version you built, so run it again to catch up:
+The app updates itself. This frontend stays at the version you built, so run the installer again to catch up.
 
-```sh
-git pull && ./install.sh
-```
+To remove this frontend, choose **View → Restore Bundled Frontend**, then remove `~/t3code-captains` and `~/.captains/edlsh`. If you installed the optional CodexBar helper, disconnect it as described below.
 
 ## Show CodexBar limits on macOS
 
