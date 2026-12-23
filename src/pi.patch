@@ -1,0 +1,91 @@
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index 467f28b4..0bae2de3 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -402,6 +402,7 @@ import {
+   WorkspaceTitlebarControls,
+ } from "./chat/PanelLayoutControls";
+ import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
++import { usePiTaskList } from "./captains/pi/usePiTaskList";
+ import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
+ import { NoActiveThreadState } from "./NoActiveThreadState";
+ import {
+@@ -692,6 +693,7 @@ export default function ChatView(props: ChatViewProps) {
+   });
+   const serverThreadProjection = useQuietThreadProjection(routeThreadDetailRef);
+   const serverProjection = serverThreadProjection?.projection ?? null;
++  const piTaskList = usePiTaskList(environmentId, embedded ? null : serverProjection);
+   // Only the shell-less fallback needs these; with a shell, the shell carries them.
+   const fallbackDetailRef = serverThreadShell === null ? routeThreadDetailRef : null;
+   const fallbackUpdatedAt = useThreadUpdatedAt(fallbackDetailRef);
+@@ -4158,7 +4160,7 @@ export default function ChatView(props: ChatViewProps) {
+     projectId: detailsProjectId,
+     worktreePath: detailsWorktreePath,
+   } = activeThread;
+-  const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
++  const detailsTaskList = embedded ? null : (findLatestTaskList(serverProjection) ?? piTaskList);
+ 
+   const content = (
+     <div
+diff --git a/apps/web/src/components/chat/TimelineWorkGroupRows.tsx b/apps/web/src/components/chat/TimelineWorkGroupRows.tsx
+index 32dfd14f..757b1b8e 100644
+--- a/apps/web/src/components/chat/TimelineWorkGroupRows.tsx
++++ b/apps/web/src/components/chat/TimelineWorkGroupRows.tsx
+@@ -61,7 +61,6 @@ import {
+   threadReadLabel,
+   ThreadReadLabel,
+   ReasoningTraceContent,
+-  SimpleWorkEntryRow,
+ } from "./TimelineWorkEntryRow";
+ import {
+   sliceThoughtPreviewSource,
+@@ -70,6 +69,7 @@ import {
+ } from "./TimelineWorkEntryRow.logic";
+ import { formatWorkingTimerNow } from "./TimelineWorkGroupRows.logic";
+ import { useMcpServerIcon } from "./McpServerIconsContext";
++import { PiScriptGroup, PiWorkEntryRow } from "../captains/pi/PiWorkEntryRow";
+ 
+ export const WorkGroupSection = memo(function WorkGroupSection({
+   anchorKey,
+@@ -94,20 +94,24 @@ export const WorkGroupSection = memo(function WorkGroupSection({
+   }
+   if (isExpandedToolGroup) {
+     return (
+-      <ExpandedWorkGroupEntries
+-        key={`${routeThreadKey}:${anchorKey}`}
+-        anchorKey={anchorKey}
+-        entries={nonEmptyEntries}
+-        groupedEntries={groupedEntries}
+-        workspaceRoot={workspaceRoot}
+-      />
++      <PiScriptGroup entries={nonEmptyEntries}>
++        {(entries) => (
++          <ExpandedWorkGroupEntries
++            key={`${routeThreadKey}:${anchorKey}`}
++            anchorKey={anchorKey}
++            entries={entries}
++            groupedEntries={groupedEntries}
++            workspaceRoot={workspaceRoot}
++          />
++        )}
++      </PiScriptGroup>
+     );
+   }
+ 
+   return (
+     <section aria-label={gt`Activity`}>
+       {nonEmptyEntries.map((workEntry) => (
+-        <SimpleWorkEntryRow
++        <PiWorkEntryRow
+           key={workEntry.id}
+           workEntry={workEntry}
+           workspaceRoot={workspaceRoot}
+@@ -293,7 +297,7 @@ function ExpandedWorkGroupEntries({
+ 
+   const renderEntry = ({ item }: { item: TimelineWorkEntry }) => (
+     <div className="min-h-7">
+-      <SimpleWorkEntryRow key={item.id} workEntry={item} workspaceRoot={workspaceRoot} />
++      <PiWorkEntryRow key={item.id} workEntry={item} workspaceRoot={workspaceRoot} />
+     </div>
+   );
+ 

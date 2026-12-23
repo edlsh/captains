@@ -63,6 +63,11 @@ else
   git apply "$patch"
 fi
 cp -R "$here/src/captains" apps/web/src/components/
+if git apply --check "$here/src/pi.patch" 2>/dev/null; then
+  git apply "$here/src/pi.patch"
+else
+  say "The Pi views patch needs updating for T3 Code $version. Building without them."
+fi
 grep -qx '/dist' .git/info/exclude 2>/dev/null || { mkdir -p .git/info; echo '/dist' >> .git/info/exclude; }
 git add -A apps/web/src
 git -c user.name=captains -c user.email=captains@localhost -c commit.gpgsign=false commit --quiet --no-verify -m "$mark"
