@@ -10,10 +10,10 @@ import type { TaskListPlan, WorkLogEntry } from "../../../session-logic";
 
 type ToolItem = Extract<OrchestrationV2TurnItem, { readonly type: "dynamic_tool" }>;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isPiTool = (item: { readonly type: string }, toolName: string): item is ToolItem =>
+export const isPiTool = (item: { readonly type: string }, toolName: string): item is ToolItem =>
   item.type === "dynamic_tool" &&
   (item as ToolItem).toolName === toolName &&
   String((item as ToolItem).nativeItemRef?.driver) === "pi";

@@ -98,9 +98,11 @@ launchctl bootout "gui/$(id -u)/local.t3-codexbar"
 mv "$HOME/Library/LaunchAgents/local.t3-codexbar.plist" "$HOME/Library/Application Support/Captains/CodexBar/"
 ```
 
-## Pi scripts and tasks
+## Pi scripts, tasks and questions
 
 In [Pi](https://pi.dev) threads, each codemode script is one row that opens to its code, its tool calls and its output. Start a script with a comment and the comment becomes the row's title.
+
+When Pi asks several questions with `ask_user`, they come as one form. Without Captains, T3 Code asks them one at a time.
 
 Pi's todo list shows in the thread details card, and model calls show inside scripts, when Pi has the `pi-t3` extension. The card hides tasks by default: turn on **Settings → Appearance → Thread details → Agent tasks**. Other T3 Code clients, such as the phone app, keep their usual view.
 
