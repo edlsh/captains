@@ -76,6 +76,21 @@ describe("scriptOutput", () => {
     ]);
   });
 
+  it("keeps script JSON intact under a mobile activity summary without hiding lookalike output", () => {
+    const summary = "Pi activity · 1 call · all passed\n✓ read  file.ts  12ms\n\n";
+    const output = '==> text 1/2 <==\n{"ok":true}\n==> text 2/2 <==\noriginal';
+    for (const separator of ["", "\n"]) {
+      const text = [summary.trimEnd() + "\n", header, output].join(separator);
+      expect(scriptOutput(text)).toEqual([
+        { text: '{\n  "ok": true\n}', json: true },
+        { text: "original", json: false },
+      ]);
+    }
+    expect(scriptOutput(header + summary + "keep this")).toEqual([
+      { text: summary + "keep this", json: false },
+    ]);
+  });
+
   it("keeps text it cannot split or reformat without loss", () => {
     const big = '{"id":12345678901234567890}';
     expect(scriptOutput(header + big)).toEqual([{ text: big, json: false }]);

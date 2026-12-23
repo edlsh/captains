@@ -39,6 +39,7 @@ import { InlineButton } from "../../ui/button";
 import {
   callName,
   countToolNames,
+  mobileActivity,
   nestScriptCalls,
   scriptCode,
   scriptExtras,
@@ -212,6 +213,8 @@ function ScriptDetails({
   const code = scriptCode(script.item.input) ?? scriptCode(item.input);
   const text = turnItemOutputText(item);
   const output = text === null ? null : scriptOutput(text);
+  // pi-t3 adds a mobile card only to text-only results. We already render its calls below.
+  const images = text && mobileActivity.test(text) ? [] : turnItemOutputImages(item);
   const extras = scriptExtras(item.output);
   return (
     <div className="space-y-2 pt-1 text-xs">
@@ -236,7 +239,7 @@ function ScriptDetails({
           ) : null}
         </div>
       ) : null}
-      {turnItemOutputImages(item).map((resource) => (
+      {images.map((resource) => (
         <ChatMarkdownAssetImage
           key={resource.index}
           environmentId={ctx.activeThreadEnvironmentId}

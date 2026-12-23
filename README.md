@@ -106,7 +106,7 @@ In [Pi](https://pi.dev) threads, each codemode script is one row that opens to i
 
 When Pi asks several questions with `ask_user`, they come as one form. Without Captains, T3 Code asks them one at a time.
 
-Pi's todo list shows in the thread details card, and model calls show inside scripts, when Pi has the `pi-t3` extension. The card hides tasks by default: turn on **Settings → Appearance → Thread details → Agent tasks**. Other T3 Code clients, such as the phone app, keep their usual view.
+Pi's todo list shows in the thread details card, and model calls show inside scripts, when Pi has the `pi-t3` extension. The card hides tasks by default: turn on **Settings → Appearance → Thread details → Agent tasks**. With a recent `pi-t3` extension, expand `codemode` on your phone for a status strip and call timings, or a plain text summary on clients without image support. Captains shows the interactive nested calls instead.
 
 ## The dithered planet
 
