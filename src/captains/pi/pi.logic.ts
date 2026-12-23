@@ -125,11 +125,18 @@ function outputPart(text: string): ScriptOutputPart {
   return { text: text.replace(/^\n+|\s+$/g, ""), json: false };
 }
 
+// The mobile summary precedes Pi's own header, never the script's actual output.
+export const mobileActivity =
+  /^Pi activity · \d+ calls? · [^\n]+\n(?:[^\n]+\n){1,13}\n?(?=Script (?:completed|failed)\nWall time [\d.]+ seconds\nOutput:)/;
+
 /** Splits Pi's `Script completed … Output:` text into one part per `text()` call. */
-export function scriptOutput(text: string): ReadonlyArray<ScriptOutputPart> {
+export function scriptOutput(raw: string): ReadonlyArray<ScriptOutputPart> {
+  const text = raw.replace(mobileActivity, "");
   const header = /^Script (?:completed|failed)\nWall time [\d.]+ seconds\nOutput:\n?/.exec(text);
   let rest = header ? text.slice(header[0].length) : text;
   const parts: string[] = [];
+  // T3 joins separate text blocks with an extra newline when an image or metadata is present.
+  if (header && rest.startsWith("\n==> text 1/")) rest = rest.slice(1);
   const total = header ? /^==> text 1\/(\d+) <==\n/.exec(rest)?.[1] : undefined;
   if (total !== undefined) {
     rest = rest.slice(rest.indexOf("\n") + 1);
