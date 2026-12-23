@@ -35,11 +35,16 @@ find_vp() {
 }
 
 find_version() {
-  local app
-  for app in "/Applications/T3 Code (Nightly).app" "/Applications/T3 Code.app" "$HOME/Applications/T3 Code (Nightly).app" "$HOME/Applications/T3 Code.app"; do
-    [ -d "$app" ] || continue
-    defaults read "$app/Contents/Info" CFBundleShortVersionString
-    return
+  local root name app
+  # Stable releases install as "T3 Code (Beta)". They come first, so a Nightly left behind after
+  # switching tracks isn't picked over the app in use.
+  for root in /Applications "$HOME/Applications"; do
+    for name in "T3 Code (Beta)" "T3 Code" "T3 Code (Nightly)"; do
+      app="$root/$name.app"
+      [ -d "$app" ] || continue
+      defaults read "$app/Contents/Info" CFBundleShortVersionString
+      return
+    done
   done
 }
 
