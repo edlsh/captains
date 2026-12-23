@@ -36,6 +36,7 @@ import { TurnItemDetailStatus } from "../../chat/V2ItemInspector";
 import { WorkLogDetails, WorkLogRow } from "../../chat/WorkLog";
 import { RenderErrorBoundary } from "../../RenderErrorBoundary";
 import { InlineButton } from "../../ui/button";
+import { browseCallLabel } from "./browse.logic";
 import {
   callName,
   countToolNames,
@@ -67,11 +68,12 @@ export function PiScriptGroup({
   return <ScriptCallsCtx value={calls}>{children(listed)}</ScriptCallsCtx>;
 }
 
-/** T3's work row, with Pi's codemode scripts and todo calls drawn from what they hold. */
+/** T3's work row, with Pi's codemode scripts, todo calls and browse calls drawn from what they hold. */
 export function PiWorkEntryRow(props: ComponentProps<typeof SimpleWorkEntryRow>) {
   const script = scriptItem(props.workEntry);
   if (script) return <ScriptRow {...props} script={script} />;
-  const label = props.displayLabel ?? todoCallLabel(props.workEntry.projectedItem?.item);
+  const item = props.workEntry.projectedItem?.item;
+  const label = props.displayLabel ?? todoCallLabel(item) ?? browseCallLabel(item);
   return <SimpleWorkEntryRow {...props} displayLabel={label} />;
 }
 
