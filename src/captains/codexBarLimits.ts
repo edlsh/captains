@@ -19,7 +19,7 @@ const labelColors = new Set([
 
 export function codexBarLimits(
   sources: ReturnType<typeof collectHttpQuotaSources>,
-  hiddenDrivers: ReadonlySet<ProviderDriverKind>,
+  hiddenDrivers: ReadonlySet<ProviderDriverKind> = new Set(),
 ) {
   const feeds = sources.filter((source) => source.id === "http-codexbar");
   if (!feeds.length) return null;
