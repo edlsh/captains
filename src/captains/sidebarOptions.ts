@@ -10,6 +10,7 @@ import {
   type SidebarPartition,
   threadKeyOf,
   toggleCrewChoice,
+  WORKING_KEY,
 } from "./captains.logic";
 
 const Names = Schema.Array(Schema.String);
@@ -133,6 +134,8 @@ export function useSidebarArrangement(partition: SidebarPartition, routeThreadKe
       setPrefs(({ [from]: moved, ...rest }) => (moved ? { ...rest, [to]: moved } : rest));
     },
     toggleCollapsed: (key: string) => setCollapsed((keys) => toggled(keys, key)),
+    workingOpen: !collapsed.includes(WORKING_KEY),
+    toggleWorking: () => setCollapsed((keys) => toggled(keys, WORKING_KEY)),
     toggleCrew: (captain: Captain) => {
       const next = toggleCrewChoice(crewChoices, captain.key, opensItself(captain));
       setExpanded(next.opened);

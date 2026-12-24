@@ -141,7 +141,7 @@ export interface SidebarPartition {
   readonly sections: ReadonlyArray<Section>;
   /** Threads that left their place while they work. */
   readonly working: ReadonlyArray<Thread>;
-  /** Every thread that belongs above Chats. Chats leaves these out. */
+  /** Every thread with a place outside Chats, Working included. Chats leaves these out. */
   readonly held: ReadonlyArray<Thread>;
   readonly heldKeys: ReadonlySet<string>;
 }
@@ -282,7 +282,7 @@ export interface SidebarArrangement {
   readonly rows: ReadonlyArray<Captain>;
   readonly working: ReadonlyArray<Thread>;
   readonly sections: ReadonlyArray<Section>;
-  /** The rows on screen, top to bottom: what the thread shortcuts step through. */
+  /** The rows above Chats, top to bottom: what the thread shortcuts step through first. */
   readonly visibleKeys: ReadonlyArray<string>;
 }
 
@@ -335,7 +335,6 @@ export function arrangeSidebar(
       ...tiles.map((captain) => captain.key),
       ...tiles.flatMap(crewKeys),
       ...rows.flatMap(rowKeys),
-      ...(prefs.isCollapsed(WORKING_KEY) ? [] : working.map(threadKeyOf)),
       ...sections.flatMap((section) =>
         prefs.isCollapsed(section.key)
           ? []
