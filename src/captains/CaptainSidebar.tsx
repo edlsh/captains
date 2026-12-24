@@ -214,6 +214,8 @@ export interface CaptainSidebarProps {
   readonly onMoved: () => void;
   /** A drag that began in the chat list. */
   readonly chatDragging: boolean;
+  /** The threads that Chats lists, or would list if it were open. */
+  readonly chats: ReadonlyArray<Thread>;
   readonly chatsOpen: boolean;
   readonly onToggleChats: () => void;
 }
@@ -1018,7 +1020,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
   const tilesAreRows = options.captains === "list";
 
   return (
-    <div className="flex flex-col pb-1">
+    <div className="flex grow flex-col">
       <div {...{ [DROP.tiles]: tilesAreRows ? "rows" : "grid" }}>
         <div className="flex h-10 items-center gap-0.5 ps-2 pe-0.5">
           <span className="flex-1 font-medium text-sidebar-muted-foreground text-sm">Captains</span>
@@ -1221,42 +1223,60 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
         <span className="mx-1.5 mt-1 h-0.5 rounded-full bg-primary" />
       ) : null}
 
-      <div
-        {...{ [DROP.chats]: "" }}
-        style={hue("var(--primary)")}
-        className={cn("mt-2 rounded-lg", target?.kind === "chats" && TARGET_CLASS)}
-      >
-        <div className="flex h-10 items-center ps-2 pe-0.5">
+      {/* Takes the room that is left, so Chats rests on Settled at the bottom. */}
+      <div {...{ [DROP.chats]: "" }} className="flex grow flex-col justify-end pt-2">
+        <div
+          data-list-heading=""
+          style={hue("var(--primary)")}
+          className={cn(
+            // The button runs under the menu, so its count and arrow line up with Settled's.
+            "mx-0.5 grid h-8 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center rounded-md",
+            target?.kind === "chats" && TARGET_CLASS,
+          )}
+        >
           <button
             type="button"
             aria-expanded={props.chatsOpen}
             onClick={props.onToggleChats}
-            className="flex flex-1 cursor-pointer items-center gap-1.5 rounded-md font-medium text-sidebar-muted-foreground text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="col-span-full row-start-1 grid h-full cursor-pointer grid-cols-subgrid items-center rounded-md px-2 text-left font-medium text-sidebar-muted-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:ring-inset"
           >
-            Chats
-            <ChevronDownIcon
-              className={cn("size-3 transition-transform", !props.chatsOpen && "-rotate-90")}
-            />
-          </button>
-          {draggingThreads || props.chatDragging ? (
-            <span
-              {...{ [DROP.newSection]: "" }}
-              className={dropPill(target?.kind === "new-section")}
-            >
-              <PlusIcon className="size-3.5" />
-              New section
+            <span className="truncate">Chats</span>
+            <span className="col-start-3 flex items-center gap-2">
+              {props.chatsOpen ? null : (
+                <PresenceBadge presence={urgentPresence(props.chats.map(presenceOf))} />
+              )}
+              {props.chats.length > 0 ? (
+                <span className="font-normal tabular-nums">{props.chats.length}</span>
+              ) : null}
+              <ChevronDownIcon
+                className={cn(
+                  "size-3 shrink-0 transition-transform motion-reduce:transition-none",
+                  !props.chatsOpen && "-rotate-90",
+                )}
+              />
             </span>
-          ) : (
-            <Menu>
-              <MenuTrigger aria-label="Chat options" className={ICON_BUTTON_CLASS}>
-                <EllipsisIcon className="size-4" />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                <MenuItem onClick={props.onNewChat}>New thread</MenuItem>
-                <MenuItem onClick={() => newSection([])}>New section…</MenuItem>
-              </MenuPopup>
-            </Menu>
-          )}
+          </button>
+          <span className="col-start-2 row-start-1 flex">
+            {draggingThreads || props.chatDragging ? (
+              <span
+                {...{ [DROP.newSection]: "" }}
+                className={dropPill(target?.kind === "new-section")}
+              >
+                <PlusIcon className="size-3.5" />
+                New section
+              </span>
+            ) : (
+              <Menu>
+                <MenuTrigger aria-label="Chat options" className={ICON_BUTTON_CLASS}>
+                  <EllipsisIcon className="size-4" />
+                </MenuTrigger>
+                <MenuPopup align="end">
+                  <MenuItem onClick={props.onNewChat}>New thread</MenuItem>
+                  <MenuItem onClick={() => newSection([])}>New section…</MenuItem>
+                </MenuPopup>
+              </Menu>
+            )}
+          </span>
         </div>
       </div>
       {dialogs}
