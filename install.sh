@@ -128,6 +128,7 @@ Run this again in a day or two to catch up."
     get_source "$older" || die "Couldn't download T3 Code $older."
     patch="$(find_patch "$patches" "$older")"
     [ -n "$patch" ] || die "Captains doesn't fit T3 Code $older. Please open an issue: https://github.com/edlsh/captains/issues"
+    version="$older"
   fi
   local limits="" candidate
   if grep -q 'collectHttpQuotaSources' apps/web/src/components/usage/UsageLimitsPooled.tsx 2>/dev/null; then
@@ -163,7 +164,8 @@ Run this again in a day or two to catch up."
   [ -z "$limits" ] || filters+=(--filter 't3...')
   vp i --frozen-lockfile "${filters[@]}" </dev/null
   say "Building"
-  (cd apps/web && T3CODE_WEB_SOURCEMAP=0 vp build --outDir "$dir/dist" --emptyOutDir </dev/null)
+  # A release's package.json can still carry the version before it.
+  (cd apps/web && APP_VERSION="$version" T3CODE_WEB_SOURCEMAP=0 vp build --outDir "$dir/dist" --emptyOutDir </dev/null)
   [ -f "$dir/dist/index.html" ] || die "The build finished without an index.html. Please open an issue: https://github.com/edlsh/captains/issues"
 
   # The dithered planet. Never overwrites a Moonlight you already have.
