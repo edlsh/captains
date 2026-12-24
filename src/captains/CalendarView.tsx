@@ -141,7 +141,7 @@ export function CalendarView(props: {
             <span aria-hidden className="h-px flex-1 bg-sidebar-border" />
           </h3>
           {runsOn(day).map((run) => row(run, run.at))}
-          {runsOn(day).length === 0 ? (
+          {routines.length > 0 && runsOn(day).length === 0 ? (
             <p className="px-2 py-2 text-sidebar-muted-foreground text-xs">Nothing scheduled.</p>
           ) : null}
         </section>

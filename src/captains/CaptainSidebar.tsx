@@ -11,6 +11,7 @@ import type {
   ThreadGroup,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { part, plural, useGT } from "gt-react";
 import {
   CalendarClockIcon,
   CalendarDaysIcon,
@@ -238,6 +239,7 @@ const lucideOf = (icon: ThreadGroup["icon"]): CaptainLook | undefined =>
 
 /** A view (Inbox, Active work, Calendar), or the captains and sections that sit above Chats. */
 export function CaptainSidebar(props: CaptainSidebarProps) {
+  const gt = useGT();
   const { partition, arranged, routeThreadKey } = props;
   const { captains } = partition;
   const { tiles, rows, sections, collapsed, prefsOf } = arranged;
@@ -565,6 +567,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
 
   const crewRows = (captain: Captain) => (
     <ul
+      aria-label={gt`Threads under ${{ name: captain.thread.title }}`}
       className="my-0.5 ms-3.5 flex flex-col gap-px border-s-2 border-[color-mix(in_srgb,var(--captain-hue)_45%,transparent)] ps-1.5"
       style={hue(LOOK_COLORS[captain.look.color])}
     >
@@ -603,20 +606,41 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
     );
   };
 
-  const crewToggle = (captain: Captain) => {
+  const crewToggle = (captain: Captain, tile = false) => {
+    const count = captain.workers.length;
+    if (count === 0) return null;
     const isExpanded = arranged.showsCrew(captain);
+    const hidesCurrent =
+      !isExpanded && captain.workers.some((worker) => threadKeyOf(worker) === routeThreadKey);
+    const label = gt`${plural({ count }, { one: part`${{ count }} thread`, other: part`${{ count }} threads` })} under ${{ name: captain.thread.title }}`;
     return (
       <button
         type="button"
         aria-expanded={isExpanded}
-        aria-label={`${captain.workers.length} threads under ${captain.thread.title}`}
+        aria-label={hidesCurrent ? gt`${{ label }}, includes current thread` : label}
+        onPointerDown={(event) => event.stopPropagation()}
         onClick={() => arranged.toggleCrew(captain)}
-        className="flex h-4 cursor-pointer items-center gap-0.5 rounded-full bg-sidebar-control-surface px-1.5 text-2xs text-sidebar-muted-foreground tabular-nums outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className={cn(
+          "group/crew flex min-h-6 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          tile ? "mx-auto" : "self-stretch",
+        )}
       >
-        {captain.workers.length}
-        <ChevronDownIcon
-          className={cn("size-2.5 transition-transform", !isExpanded && "-rotate-90")}
-        />
+        <span
+          className={cn(
+            "flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-2xs tabular-nums",
+            hidesCurrent
+              ? "bg-primary text-primary-foreground"
+              : "bg-sidebar-control-surface text-sidebar-muted-foreground group-hover/crew:text-sidebar-foreground",
+          )}
+        >
+          {count}
+          <ChevronDownIcon
+            className={cn(
+              "size-3 transition-transform motion-reduce:transition-none",
+              !isExpanded && "-rotate-90",
+            )}
+          />
+        </span>
       </button>
     );
   };
@@ -626,6 +650,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
     const isActive = captain.key === routeThreadKey;
     const isExpanded = arranged.showsCrew(captain);
     const next = nextRun(routinesOf(routines, thread));
+    const nextLabel = next ? nextRunLabel(next, now) : null;
     const jump = props.jumpLabels?.get(captain.key);
     return (
       <div
@@ -637,7 +662,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
         <div
           {...captainDragProps(captain)}
           onContextMenu={(event) => void captainMenu(event, captain)}
-          className={cn(ROW_CLASS, isActive && OPEN_CLASS)}
+          className={cn(ROW_CLASS, "@container/captain", isActive && OPEN_CLASS)}
         >
           <ThreadHoverCardTrigger
             card={card(captain)}
@@ -647,7 +672,10 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
                 type="button"
                 aria-current={isActive ? "page" : undefined}
                 onClick={() => props.onOpen(refOf(thread))}
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg py-2 ps-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                className={cn(
+                  "flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg py-2 ps-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @min-[14rem]/captain:gap-3",
+                  !captain.workers.length && "pe-2",
+                )}
               />
             }
           >
@@ -658,31 +686,32 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
               </span>
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium text-sm" dir="auto">
-                {thread.title}
+              <span className="flex items-center justify-between gap-1.5">
+                <span className="truncate font-medium text-sm" dir="auto">
+                  {thread.title}
+                </span>
+                <span className={TIME_CLASS}>
+                  {jump ?? <RelativeTimeLabel timestamp={activityOf(thread)} />}
+                </span>
               </span>
-              <span className="block truncate text-sidebar-muted-foreground text-xs" dir="auto">
-                {statusLine(captain)}
+              <span className="flex items-center justify-between gap-1.5 text-sidebar-muted-foreground text-xs">
+                <span className="truncate" dir="auto">
+                  {statusLine(captain)}
+                </span>
+                {nextLabel ? (
+                  <span
+                    className="flex shrink-0 items-center gap-1 text-2xs tabular-nums"
+                    role="img"
+                    aria-label={gt`Next run ${{ time: nextLabel }}`}
+                  >
+                    <CalendarClockIcon className="size-3" />
+                    <span className="hidden @min-[14rem]/captain:inline">{nextLabel}</span>
+                  </span>
+                ) : null}
               </span>
             </span>
           </ThreadHoverCardTrigger>
-          <span className="flex shrink-0 flex-col items-end gap-0.5 ps-1.5 pe-2">
-            <span className={TIME_CLASS}>
-              {jump ?? <RelativeTimeLabel timestamp={activityOf(thread)} />}
-            </span>
-            <span className="flex h-4 items-center gap-1.5">
-              {next ? (
-                <span
-                  className={cn(TIME_CLASS, "flex items-center gap-1 text-2xs")}
-                  aria-label={`Next run ${nextRunLabel(next, now)}`}
-                >
-                  <CalendarClockIcon className="size-3" />
-                  {nextRunLabel(next, now)}
-                </span>
-              ) : null}
-              {captain.workers.length > 0 ? crewToggle(captain) : null}
-            </span>
-          </span>
+          {crewToggle(captain)}
         </div>
         {isExpanded ? crewRows(captain) : null}
       </div>
@@ -708,7 +737,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
         }}
         style={hue(LOOK_COLORS[captain.look.color])}
         className={cn(
-          "relative rounded-xl",
+          "relative flex flex-col rounded-xl",
           takesCrew(captain) && TARGET_CLASS,
           dragItem?.kind === "captain" && dragItem.captain.key === captain.key && "opacity-40",
         )}
@@ -730,7 +759,8 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
               className={cn(
                 ROW_CLASS,
                 "relative flex-col overflow-hidden rounded-xl",
-                isSmall ? "gap-1 px-0.5 pt-2 pb-1.5" : "gap-1.5 px-1 pt-3 pb-2",
+                isSmall ? "gap-1 px-0.5 pt-2" : "gap-1.5 px-1 pt-3",
+                captain.workers.length ? "pb-0.5" : "pb-2",
                 isActive && OPEN_CLASS,
               )}
             />
@@ -765,9 +795,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
             {props.jumpLabels?.get(captain.key) ?? thread.title}
           </span>
         </ThreadHoverCardTrigger>
-        {captain.workers.length > 0 ? (
-          <span className="absolute end-1 top-1">{crewToggle(captain)}</span>
-        ) : null}
+        {crewToggle(captain, true)}
       </div>
     );
   };
@@ -784,7 +812,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
     const isCollapsed = collapsed.includes(heading.key);
     return (
       <div
-        className="group/section flex items-center gap-0.5 pe-0.5"
+        className="@container/section group/section flex items-center gap-0.5 pe-0.5"
         style={heading.color ? hue(heading.color) : undefined}
         onContextMenu={(event) => heading.onMenu?.(event)}
       >
@@ -794,7 +822,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
           onClick={() => arranged.toggleCollapsed(heading.key)}
           className={cn(
             ROW_CLASS,
-            "h-8 flex-1 gap-2 px-2 hover:bg-transparent",
+            "h-8 flex-1 gap-1 px-1 hover:bg-transparent @min-[15rem]/section:gap-2",
             heading.color
               ? "text-[color-mix(in_oklab,var(--captain-hue)_72%,var(--sidebar-foreground))]"
               : "text-sidebar-muted-foreground hover:text-sidebar-foreground",
@@ -816,14 +844,15 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
                 : "bg-sidebar-border",
             )}
           />
-          {isCollapsed ? (
-            <>
-              {heading.closed}
-              <ChevronDownIcon className="size-3.5 shrink-0 -rotate-90" />
-            </>
-          ) : null}
+          {isCollapsed ? heading.closed : null}
+          <ChevronDownIcon
+            className={cn(
+              "size-3.5 shrink-0 transition-transform motion-reduce:transition-none",
+              isCollapsed && "-rotate-90",
+            )}
+          />
         </button>
-        <span className="hidden shrink-0 items-center group-focus-within/section:flex group-hover/section:flex pointer-coarse:flex">
+        <span className="flex shrink-0 items-center opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100 pointer-coarse:opacity-100">
           {heading.onAdd ? (
             <button
               type="button"
@@ -866,7 +895,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
             ...section.threads.map(presenceOf),
           ])}
         />
-        <span className="flex items-center gap-0.5">
+        <span className="hidden items-center gap-0.5 @min-[17rem]/section:flex">
           {section.captains.slice(0, 3).map((captain) => (
             <PixelAvatar key={captain.key} look={captain.look} className="size-4.5" />
           ))}
@@ -1075,6 +1104,12 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
               style={hue(LOOK_COLORS[captain.look.color])}
               className={cn("rounded-lg", takesCrew(captain) && TARGET_CLASS)}
             >
+              <h4
+                className="ms-3.5 truncate pt-1.5 text-xs font-medium text-sidebar-muted-foreground"
+                dir="auto"
+              >
+                {captain.thread.title}
+              </h4>
               {crewRows(captain)}
             </div>
           ))}
