@@ -56,7 +56,6 @@ import {
   threadKeyOf,
   threadPresence,
   urgentPresence,
-  WORKING_KEY,
 } from "./captains.logic";
 import { CustomizePanel, ROW_STYLES, SORTS, VIEWS } from "./CustomizePanel";
 import { PixelAvatar } from "./PixelAvatar";
@@ -1020,7 +1019,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
   const tilesAreRows = options.captains === "list";
 
   return (
-    <div className="flex grow flex-col">
+    <div className="flex flex-col pb-1">
       <div {...{ [DROP.tiles]: tilesAreRows ? "rows" : "grid" }}>
         <div className="flex h-10 items-center gap-0.5 ps-2 pe-0.5">
           <span className="flex-1 font-medium text-sidebar-muted-foreground text-sm">Captains</span>
@@ -1125,22 +1124,6 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
         {lineBefore("top", null) && rows.length > 0 ? <DropLine /> : null}
       </div>
 
-      {arranged.working.length > 0 ? (
-        <div className="pt-2">
-          {heading({
-            key: WORKING_KEY,
-            name: "Working",
-            color: options.icons ? LOOK_COLORS.emerald : null,
-            closed: <span className="text-xs tabular-nums">{arranged.working.length}</span>,
-          })}
-          {collapsed.includes(WORKING_KEY) ? null : (
-            <ul className="flex flex-col gap-px">
-              {arranged.working.map((thread) => props.renderThread(thread, options.rows))}
-            </ul>
-          )}
-        </div>
-      ) : null}
-
       {sections.map((section, index) => {
         const { key, threads } = section;
         const color = colorOf(section);
@@ -1223,14 +1206,12 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
         <span className="mx-1.5 mt-1 h-0.5 rounded-full bg-primary" />
       ) : null}
 
-      {/* Takes the room that is left, so Chats rests on Settled at the bottom. */}
-      <div {...{ [DROP.chats]: "" }} className="flex grow flex-col justify-end pt-2">
+      <div {...{ [DROP.chats]: "" }} className="pt-2">
         <div
-          data-list-heading=""
           style={hue("var(--primary)")}
           className={cn(
-            // The button runs under the menu, so its count and arrow line up with Settled's.
-            "mx-0.5 grid h-8 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center rounded-md",
+            // The button runs under the menu, so its count and arrow line up with the shelves'.
+            "grid h-10 grid-cols-[minmax(0,1fr)_auto_auto] items-center rounded-lg",
             target?.kind === "chats" && TARGET_CLASS,
           )}
         >
@@ -1238,10 +1219,10 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
             type="button"
             aria-expanded={props.chatsOpen}
             onClick={props.onToggleChats}
-            className="col-span-full row-start-1 grid h-full cursor-pointer grid-cols-subgrid items-center rounded-md px-2 text-left font-medium text-sidebar-muted-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:ring-inset"
+            className="col-span-full row-start-1 grid h-full cursor-pointer grid-cols-subgrid items-center rounded-md ps-2 pe-2.5 text-left font-medium text-sidebar-muted-foreground text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <span className="truncate">Chats</span>
-            <span className="col-start-3 flex items-center gap-2">
+            <span className="col-start-3 flex items-center gap-2 text-xs">
               {props.chatsOpen ? null : (
                 <PresenceBadge presence={urgentPresence(props.chats.map(presenceOf))} />
               )}

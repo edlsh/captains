@@ -57,6 +57,13 @@ const under = (point: Point, attribute: string): HTMLElement | null => {
   return null;
 };
 
+/** Working, Snoozed and Settled share the chat list. Chats ends where the first of them begins. */
+const overChats = (point: Point) => {
+  const chats = under(point, DROP.chats);
+  const shelf = chats?.querySelector('[data-sidebar-row^="shelf:"]');
+  return chats !== null && (!shelf || point.y < shelf.getBoundingClientRect().top);
+};
+
 /** The first of `elements` whose middle is past the pointer, read by `attribute`. */
 function rowAfter(
   elements: Iterable<HTMLElement>,
@@ -104,7 +111,7 @@ function targetAt(item: Dragged, point: Point): DropTarget | null {
     };
   }
   if (item.kind === "threads")
-    return under(point, DROP.chats) && item.threads.some((thread) => thread.group)
+    return overChats(point) && item.threads.some((thread) => thread.group)
       ? { kind: "chats" }
       : null;
   // First: the place to drop a tile as a row sits in the tiles' own header.
@@ -225,17 +232,18 @@ export function useDropHandler(handler: DropHandler) {
 }
 
 /**
- * Takes over a drag that began in Chats while it is over a captain or a section. False hands it
- * back to the chat list.
+ * Takes over a drag that began in the chat list while it is over a captain or a section. False
+ * hands it back. Chats sorts its own threads, so it only takes the ones that come from Working.
  */
 export function moveChatDrag(
   threads: ReadonlyArray<Thread>,
   keys: ReadonlyArray<string>,
   point: Point,
+  fromWorking: boolean,
 ): boolean {
   const item: Dragged = { kind: "threads", threads };
   const target = threads.length > 0 ? targetAt(item, point) : null;
-  if (target === null || target.kind === "chats") {
+  if (target === null || (target.kind === "chats" && !fromWorking)) {
     endSidebarDrag();
     return false;
   }

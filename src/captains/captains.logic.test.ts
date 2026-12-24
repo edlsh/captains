@@ -17,7 +17,6 @@ import {
   sortThreads,
   threadKeyOf,
   toggleCrewChoice,
-  WORKING_KEY,
 } from "./captains.logic";
 import { DEFAULT_ROUTINE, plannedRuns, routineSchedule } from "./routines";
 import { SPRITES } from "./sprites";
@@ -275,18 +274,17 @@ describe("arrangement", () => {
       { showsInWorking: () => true },
     );
 
-  it("lists the visible rows top to bottom", () => {
-    const { tiles, rows, visibleKeys } = arrangeSidebar(everything(), prefs);
+  it("lists the rows above Chats top to bottom, without the ones in Working", () => {
+    const { tiles, rows, working, visibleKeys } = arrangeSidebar(everything(), prefs);
     expect([tiles.length, rows.length]).toEqual([1, 1]);
-    expect(visibleKeys).toEqual(
-      ["cap", "crew", "row", "busy", "lead", "a"].map((id) => `mac:${id}`),
-    );
+    expect(ids(working)).toEqual(["busy"]);
+    expect(visibleKeys).toEqual(["cap", "crew", "row", "lead", "a"].map((id) => `mac:${id}`));
   });
 
   it("leaves out what is collapsed", () => {
     const { visibleKeys } = arrangeSidebar(everything(), {
       ...prefs,
-      isCollapsed: (key) => key === WORKING_KEY || key === "growth",
+      isCollapsed: (key) => key === "growth",
       showsCrew: () => false,
     });
     expect(visibleKeys).toEqual(["mac:cap", "mac:row"]);
