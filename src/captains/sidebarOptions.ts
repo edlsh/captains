@@ -3,7 +3,14 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { arrangeSidebar, type Captain, type SidebarPartition, threadKeyOf } from "./captains.logic";
+import {
+  arrangeSidebar,
+  type Captain,
+  isCrewOpen,
+  type SidebarPartition,
+  threadKeyOf,
+  toggleCrewChoice,
+} from "./captains.logic";
 
 const Names = Schema.Array(Schema.String);
 const NO_NAMES: ReadonlyArray<string> = [];
@@ -93,12 +100,14 @@ export function useSidebarArrangement(partition: SidebarPartition, routeThreadKe
     Names,
   );
   const [expanded, setExpanded] = useLocalStorage("t3code:captains:expanded:v1", NO_NAMES, Names);
+  const [closed, setClosed] = useLocalStorage("t3code:captains:closed:v1", NO_NAMES, Names);
+  const crewChoices = { opened: expanded, closed };
+  const opensItself = (captain: Captain) =>
+    options.crews ||
+    captain.key === routeThreadKey ||
+    captain.workers.some((worker) => threadKeyOf(worker) === routeThreadKey);
   const showsCrew = (captain: Captain) =>
-    captain.workers.length > 0 &&
-    (options.crews ||
-      expanded.includes(captain.key) ||
-      captain.key === routeThreadKey ||
-      captain.workers.some((worker) => threadKeyOf(worker) === routeThreadKey));
+    captain.workers.length > 0 && isCrewOpen(crewChoices, captain.key, opensItself(captain));
   const arrangement = arrangeSidebar(partition, {
     sort: options.sort,
     sectionOrder: order,
@@ -124,7 +133,11 @@ export function useSidebarArrangement(partition: SidebarPartition, routeThreadKe
       setPrefs(({ [from]: moved, ...rest }) => (moved ? { ...rest, [to]: moved } : rest));
     },
     toggleCollapsed: (key: string) => setCollapsed((keys) => toggled(keys, key)),
-    toggleCrew: (key: string) => setExpanded((keys) => toggled(keys, key)),
+    toggleCrew: (captain: Captain) => {
+      const next = toggleCrewChoice(crewChoices, captain.key, opensItself(captain));
+      setExpanded(next.opened);
+      setClosed(next.closed);
+    },
     setOrder,
     setMade,
     setCaptainOrder,

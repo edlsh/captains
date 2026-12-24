@@ -8,6 +8,7 @@ import {
   captainBrief,
   captainGroup,
   doingNow,
+  isCrewOpen,
   orderSections,
   parseCaptainGroupName,
   partitionSidebar,
@@ -15,6 +16,7 @@ import {
   previewText,
   sortThreads,
   threadKeyOf,
+  toggleCrewChoice,
   WORKING_KEY,
 } from "./captains.logic";
 import { DEFAULT_ROUTINE, plannedRuns, routineSchedule } from "./routines";
@@ -225,6 +227,28 @@ describe("sections", () => {
       thread("pinned", { pinnedAt: NOW }),
     ];
     expect(ids(sortThreads(list, "recent"))).toEqual(["pinned", "new", "old"]);
+  });
+});
+
+describe("crew arrow", () => {
+  const none = { opened: [], closed: [] };
+
+  it.each([true, false])("flips the crew on every click (opens itself: %s)", (opensItself) => {
+    const once = toggleCrewChoice(none, "cap", opensItself);
+    expect(isCrewOpen(once, "cap", opensItself)).toBe(!opensItself);
+    const twice = toggleCrewChoice(once, "cap", opensItself);
+    expect(isCrewOpen(twice, "cap", opensItself)).toBe(opensItself);
+  });
+
+  it("closes an open captain's crew that was also opened by hand, and keeps it closed", () => {
+    const closed = toggleCrewChoice({ opened: ["cap"], closed: [] }, "cap", true);
+    expect(isCrewOpen(closed, "cap", true)).toBe(false);
+    expect(isCrewOpen(closed, "cap", false)).toBe(false);
+  });
+
+  it("still opens by itself after being opened and closed by hand", () => {
+    const back = toggleCrewChoice(toggleCrewChoice(none, "cap", false), "cap", false);
+    expect(isCrewOpen(back, "cap", true)).toBe(true);
   });
 });
 

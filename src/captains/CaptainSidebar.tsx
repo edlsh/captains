@@ -610,7 +610,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
         type="button"
         aria-expanded={isExpanded}
         aria-label={`${captain.workers.length} threads under ${captain.thread.title}`}
-        onClick={() => arranged.toggleCrew(captain.key)}
+        onClick={() => arranged.toggleCrew(captain)}
         className="flex h-4 cursor-pointer items-center gap-0.5 rounded-full bg-sidebar-control-surface px-1.5 text-2xs text-sidebar-muted-foreground tabular-nums outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         {captain.workers.length}

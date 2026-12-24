@@ -345,6 +345,29 @@ export function arrangeSidebar(
   };
 }
 
+/** Crews opened or closed by hand, by captain key. A choice wins over opening by itself. */
+export interface CrewChoices {
+  readonly opened: ReadonlyArray<string>;
+  readonly closed: ReadonlyArray<string>;
+}
+
+export const isCrewOpen = ({ opened, closed }: CrewChoices, key: string, opensItself: boolean) =>
+  !closed.includes(key) && (opensItself || opened.includes(key));
+
+/** Flips what shows now. Keeps a choice only where it differs from what the crew does by itself. */
+export function toggleCrewChoice(
+  choices: CrewChoices,
+  key: string,
+  opensItself: boolean,
+): CrewChoices {
+  const open = !isCrewOpen(choices, key, opensItself);
+  const without = (keys: ReadonlyArray<string>) => keys.filter((entry) => entry !== key);
+  const opened = without(choices.opened);
+  const closed = without(choices.closed);
+  if (open === opensItself) return { opened, closed };
+  return open ? { opened: [...opened, key], closed } : { opened, closed: [...closed, key] };
+}
+
 /** The first line of a message as plain text, for a one-line preview. */
 export function previewText(markdown: string): string {
   return markdown
