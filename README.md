@@ -104,6 +104,8 @@ mv "$HOME/Library/LaunchAgents/local.t3-codexbar.plist" "$HOME/Library/Applicati
 
 In [Pi](https://pi.dev) threads, each codemode script is one row that opens to its code, its tool calls and its output. Start a script with a comment and the comment becomes the row's title.
 
+Each `browse` call says what it did, such as `Opened localhost:3000` or `Clicked "Save changes"`, inside scripts too. These labels leave out typed values, page scripts and everything in an address after the host. Opening a row still shows the full call.
+
 When Pi asks several questions with `ask_user`, they come as one form. Without Captains, T3 Code asks them one at a time.
 
 Pi's todo list shows in the thread details card, and model calls show inside scripts, when Pi has the `pi-t3` extension. The card hides tasks by default: turn on **Settings → Appearance → Thread details → Agent tasks**. With a recent `pi-t3` extension, expand `codemode` on your phone for a status strip and call timings, or a plain text summary on clients without image support. Captains shows the interactive nested calls instead.
