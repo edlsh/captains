@@ -136,8 +136,12 @@ Run this again in a day or two to catch up."
     git apply "$patch"
   fi
   cp -R "$here/src/captains" apps/web/src/components/
-  if git apply --check "$here/src/pi.patch" 2>/dev/null; then
-    git apply "$here/src/pi.patch"
+  local pi=""
+  for candidate in "$here"/src/pi*.patch; do
+    if git apply --check "$candidate" 2>/dev/null; then pi="$candidate"; break; fi
+  done
+  if [ -n "$pi" ]; then
+    git apply "$pi"
   elif [ -n "$limits" ]; then
     die "The Pi views patch needs updating for T3 Code $version."
   else

@@ -8,9 +8,12 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
+import * as Equal from "effect/Equal";
+import { useGT } from "gt-react";
 import { type ReactNode, useState } from "react";
 
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { requestConfirmDialog } from "../../confirmDialog";
 import { ThreadGroupIcon } from "../ProjectFavicon";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { useScratchProject } from "../../hooks/useScratchProject";
@@ -75,41 +78,60 @@ const randomLook = (): CaptainLook => ({
   color: COLORS[Math.floor(Math.random() * (COLORS.length - 1))]![0],
 });
 
+function ColorPicker(props: {
+  color: ProjectIconColor | undefined;
+  onChange: (color: ProjectIconColor) => void;
+}) {
+  const gt = useGT();
+  return (
+    <div role="radiogroup" aria-label={gt`Color`} className="flex flex-wrap gap-1 px-1">
+      {COLORS.map(([color, hex]) => (
+        <label
+          key={color}
+          className="relative size-4.5 cursor-pointer rounded-full border border-transparent p-0.5 has-checked:border-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset"
+        >
+          <input
+            type="radio"
+            name="color"
+            aria-label={color}
+            className="sr-only"
+            checked={props.color === color}
+            onChange={() => props.onChange(color)}
+          />
+          <span className="block size-full rounded-full" style={{ backgroundColor: hex }} />
+        </label>
+      ))}
+    </div>
+  );
+}
+
+const iconChoice =
+  "relative flex cursor-pointer items-center justify-center rounded-md hover:bg-accent has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset";
+
 function LookPicker(props: { look: CaptainLook; onChange: (look: CaptainLook) => void }) {
+  const gt = useGT();
   const { look, onChange } = props;
   const chosen = spriteFor(look.name);
   return (
     <div className="flex items-center gap-4">
       <PixelAvatar look={look} className="size-18" />
       <div className="grid min-w-0 gap-2.5">
-        <div role="group" aria-label="Character" className="flex flex-wrap gap-0.5">
+        <div role="radiogroup" aria-label={gt`Character`} className="flex flex-wrap gap-0.5">
           {SPRITES.map(({ icon, label }) => (
-            <button
-              key={icon}
-              type="button"
-              aria-label={label}
-              aria-pressed={chosen === icon}
-              onClick={() => onChange({ ...look, name: icon })}
-              className="cursor-pointer rounded-md p-1 hover:bg-accent aria-pressed:bg-accent"
-            >
+            <label key={icon} className={cn(iconChoice, "p-1")}>
+              <input
+                type="radio"
+                name="character"
+                aria-label={label}
+                className="sr-only"
+                checked={chosen === icon}
+                onChange={() => onChange({ ...look, name: icon })}
+              />
               <PixelAvatar look={{ name: icon, color: look.color }} className="size-6" />
-            </button>
+            </label>
           ))}
         </div>
-        <div role="group" aria-label="Color" className="flex flex-wrap gap-1 px-1">
-          {COLORS.map(([color, hex]) => (
-            <button
-              key={color}
-              type="button"
-              aria-label={color}
-              aria-pressed={look.color === color}
-              onClick={() => onChange({ ...look, color })}
-              className="group/swatch size-4.5 cursor-pointer rounded-full border border-transparent p-0.5 aria-pressed:border-foreground"
-            >
-              <span className="block size-full rounded-full" style={{ backgroundColor: hex }} />
-            </button>
-          ))}
-        </div>
+        <ColorPicker color={look.color} onChange={(color) => onChange({ ...look, color })} />
       </div>
     </div>
   );
@@ -127,6 +149,7 @@ export function CaptainDialog(props: {
   readonly onClose: () => void;
   readonly onCreated: (environmentId: EnvironmentId, threadId: ThreadId) => void;
 }) {
+  const gt = useGT();
   const { captain, promote: promoted } = props;
   const isNew = captain === null && promoted === null;
   const { create, edit, promote } = useCaptainActions();
@@ -140,7 +163,9 @@ export function CaptainDialog(props: {
   const [name, setName] = useState((captain?.thread ?? promoted)?.title ?? "");
   const [role, setRole] = useState(captain?.role ?? "");
   const [job, setJob] = useState("");
-  const [look, setLook] = useState<CaptainLook>(() => captain?.look ?? randomLook());
+  const [initialLook] = useState(() => captain?.look ?? randomLook());
+  const [look, setLook] = useState(initialLook);
+  const [selected, setSelected] = useState<Starter | null>(null);
   const [routine, setRoutine] = useState<RoutineDraft | null>(null);
   const labelOf = useScheduleLabel();
   const initialSection = captain ? captain.section : props.section;
@@ -177,7 +202,23 @@ export function CaptainDialog(props: {
       ? picked
       : captainDefaultModel(settings, project, entries);
 
-  const startFrom = (starter: Starter) => {
+  const startFrom = async (starter: Starter) => {
+    if (starter === selected) return;
+    // Only compare fields a preset will replace. Machine, project and placement are kept.
+    const edited =
+      name !== (selected?.name ?? "") ||
+      role !== (selected?.role ?? "") ||
+      job !== (selected?.job ?? "") ||
+      !Equal.equals(look, selected?.look ?? initialLook) ||
+      !Equal.equals(routine, selected?.routine ?? null);
+    if (edited) {
+      const replace = await requestConfirmDialog(
+        gt`Switch to ${{ preset: starter.label }}?\nThis replaces your edits to the name, subtitle, appearance, job and routine.`,
+        { variant: "destructive" },
+      );
+      if (!replace) return;
+    }
+    setSelected(starter);
     setName(starter.name);
     setRole(starter.role);
     setLook(starter.look);
@@ -286,8 +327,8 @@ export function CaptainDialog(props: {
                     <button
                       key={starter.name}
                       type="button"
-                      aria-pressed={job === starter.job}
-                      onClick={() => startFrom(starter)}
+                      aria-pressed={selected === starter}
+                      onClick={() => void startFrom(starter)}
                       className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-border py-1 ps-1.5 pe-2.5 text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-foreground/40 aria-pressed:bg-accent"
                     >
                       <PixelAvatar look={starter.look} className="size-5" />
@@ -374,8 +415,7 @@ export function CaptainDialog(props: {
                     <Field
                       label="Project"
                       htmlFor="captain-project"
-                      {...(project === null &&
-                      STARTERS.some((starter) => starter.needsProject && starter.job === job)
+                      {...(project === null && selected?.needsProject
                         ? { hint: "Pick the project it looks after." }
                         : {})}
                     >
@@ -469,6 +509,15 @@ export function CaptainDialog(props: {
             </fieldset>
           </DialogPanel>
           <DialogFooter>
+            {isNew ? (
+              <p role="status" className="order-last self-center text-sm sm:order-first sm:me-auto">
+                {routine === null
+                  ? gt`No routine`
+                  : isRoutineValid(routine)
+                    ? gt`Runs: ${{ schedule: labelOf(routineSchedule(routine)) }}`
+                    : gt`Incomplete routine`}
+              </p>
+            ) : null}
             <Button type="button" variant="outline" disabled={busy} onClick={props.onClose}>
               Cancel
             </Button>
@@ -509,6 +558,7 @@ export function SectionDialog(props: {
   readonly onSubmit: (name: string, icon: CaptainLook | undefined) => void;
   readonly onClose: () => void;
 }) {
+  const gt = useGT();
   const { current } = props;
   const [name, setName] = useState(current?.name ?? "");
   const [icon, setIcon] = useState(current?.icon);
@@ -520,8 +570,6 @@ export function SectionDialog(props: {
     props.taken.some((name) => sectionKeyOf(name) === sectionKeyOf(clean));
   const icons =
     icon && !SECTION_ICONS.includes(icon.name) ? [icon.name, ...SECTION_ICONS] : SECTION_ICONS;
-  const swatch =
-    "cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring";
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogPopup className="sm:max-w-sm">
@@ -562,49 +610,32 @@ export function SectionDialog(props: {
             {duplicate ? (
               <p className="text-destructive text-xs">That section already exists.</p>
             ) : null}
-            <div role="group" aria-label="Icon" className="grid grid-cols-9 gap-1">
-              <button
-                type="button"
-                aria-pressed={icon === undefined}
-                aria-label="No icon"
-                onClick={() => setIcon(undefined)}
-                className={cn(swatch, "h-8 text-xs aria-pressed:bg-accent hover:bg-accent")}
-              >
-                None
-              </button>
-              {icons.map((entry) => (
-                <button
-                  key={entry}
-                  type="button"
-                  aria-label={entry.replaceAll("-", " ")}
-                  aria-pressed={icon?.name === entry}
-                  onClick={() => setIcon({ name: entry, color })}
-                  className={cn(
-                    swatch,
-                    "flex h-8 items-center justify-center aria-pressed:bg-accent hover:bg-accent",
-                  )}
-                >
-                  <ThreadGroupIcon
-                    icon={{ kind: "lucide", name: entry, color }}
-                    className="size-4"
+            <div role="radiogroup" aria-label={gt`Icon`} className="grid grid-cols-9 gap-1">
+              {[null, ...icons].map((entry) => (
+                <label key={entry ?? ""} className={cn(iconChoice, "h-8 text-xs")}>
+                  <input
+                    type="radio"
+                    name="icon"
+                    aria-label={entry?.replaceAll("-", " ") ?? gt`No icon`}
+                    className="sr-only"
+                    checked={(icon?.name ?? null) === entry}
+                    onChange={() => setIcon(entry === null ? undefined : { name: entry, color })}
                   />
-                </button>
+                  {entry === null ? (
+                    gt`None`
+                  ) : (
+                    <ThreadGroupIcon
+                      icon={{ kind: "lucide", name: entry, color }}
+                      className="size-4"
+                    />
+                  )}
+                </label>
               ))}
             </div>
-            <div role="group" aria-label="Color" className="flex flex-wrap gap-1.5">
-              {COLORS.map(([entry, hex]) => (
-                <button
-                  key={entry}
-                  type="button"
-                  aria-label={entry}
-                  aria-pressed={icon?.color === entry}
-                  onClick={() => setIcon({ name: icon?.name ?? SECTION_ICONS[0]!, color: entry })}
-                  className="size-4.5 cursor-pointer rounded-full p-0.5 outline-none ring-foreground focus-visible:ring-2 aria-pressed:ring-1"
-                >
-                  <span className="block size-full rounded-full" style={{ backgroundColor: hex }} />
-                </button>
-              ))}
-            </div>
+            <ColorPicker
+              color={icon?.color}
+              onChange={(next) => setIcon({ name: icon?.name ?? SECTION_ICONS[0]!, color: next })}
+            />
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={props.onClose}>
