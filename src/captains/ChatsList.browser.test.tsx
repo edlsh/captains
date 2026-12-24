@@ -1,3 +1,4 @@
+import { RegistryContext } from "@effect/atom-react";
 import appCss from "../../index.css?inline";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -7,8 +8,11 @@ import {
   DEFAULT_CLIENT_SETTINGS,
   EnvironmentId,
   ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { create } from "zustand";
 
@@ -17,11 +21,11 @@ import { useHandleNewThread } from "../../hooks/useHandleNewThread";
 import { __setClientSettingsForTests, getClientSettings } from "../../hooks/useSettings";
 import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
 import * as entities from "../../state/entities";
-import { useConnectedEnvironmentIds } from "../../state/environments";
+import { useConnectedEnvironmentIds, useEnvironmentIdentities } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { makeThreadFixture } from "../../test-fixtures";
 import type { Project } from "../../types";
-import Sidebar from "../Sidebar";
+import Sidebar, { sidebarProviderEntriesAtom } from "../Sidebar";
 import { SidebarProvider } from "../ui/sidebar";
 
 vi.mock("../../state/entities", { spy: true });
@@ -34,7 +38,24 @@ vi.mock("../sidebar/SidebarChrome", () => ({
   SidebarChromeFooter: () => null,
 }));
 
+const settleThread = vi.hoisted(() => vi.fn(async (_ref: unknown) => ({ _tag: "Success" })));
+vi.mock(import("../../hooks/useThreadActions"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    useThreadActions: () => ({ ...actual.useThreadActions(), settleThread }) as never,
+  };
+});
+
+vi.mock(import("../chat/ProviderInstanceIcon"), async (original) => ({
+  ...(await original()),
+  ProviderInstanceIcon: ((props: { driverKind: string }) => (
+    <i data-agent={props.driverKind} />
+  )) as never,
+}));
+
 const environmentId = EnvironmentId.make("local");
+const otherEnvironmentId = EnvironmentId.make("laptop");
 const scratch: Project = {
   id: ProjectId.make("scratch"),
   environmentId,
@@ -60,6 +81,22 @@ const chat = (index: number, overrides: Partial<EnvironmentThreadShell> = {}) =>
 const working: Partial<EnvironmentThreadShell> = {
   runtime: { ...makeThreadFixture({}).runtime!, status: "running" },
 };
+const on = (agent: string): Partial<EnvironmentThreadShell> => ({
+  modelSelection: { instanceId: ProviderInstanceId.make(agent), model: "any" },
+  runtime: null,
+});
+const agents = new Map(
+  ["codex", "pi"].map((agent) => [
+    agent,
+    {
+      instanceId: ProviderInstanceId.make(agent),
+      driverKind: ProviderDriverKind.make(agent),
+      displayName: agent,
+      enabled: true,
+      models: [],
+    },
+  ]),
+);
 const inGrowth = { group: { id: "growth", name: "Growth" } } as const;
 const settled = { settledOverride: "settled", settledAt: "2026-01-02T00:00:00.000Z" } as const;
 
@@ -68,6 +105,9 @@ const useThreads = create<{ threads: ReadonlyArray<EnvironmentThreadShell> }>(()
 }));
 
 beforeEach(() => {
+  // What an earlier test opened or closed is saved.
+  localStorage.clear();
+  settleThread.mockClear();
   vi.mocked(entities.useProjects).mockReturnValue([scratch]);
   // A row can only be dragged on a connected machine that this app may change.
   vi.mocked(useEnvironmentScope).mockReturnValue(true);
@@ -111,10 +151,18 @@ async function openSidebar(
   document.head.append(style);
   const container = document.createElement("div");
   container.style.cssText = "display: flex; width: 300px; height: 800px";
+  const registry = AtomRegistry.make({
+    initialValues: [
+      Atom.initialValue(sidebarProviderEntriesAtom, new Map([[environmentId, agents]])),
+    ],
+  });
+  registry.mount(sidebarProviderEntriesAtom);
   const screen = await render(
-    <SidebarProvider className="min-h-0! flex-col">
-      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-    </SidebarProvider>,
+    <RegistryContext value={registry}>
+      <SidebarProvider className="min-h-0! flex-col">
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>
+    </RegistryContext>,
     { container },
   );
   const row = (index: number) =>
@@ -122,6 +170,7 @@ async function openSidebar(
   await expect.poll(() => row(0)).not.toBeNull();
   return {
     row,
+    screen,
     chats: screen.getByRole("button", { name: /^Chats/ }),
     working: screen.getByRole("button", { name: /^Working/ }),
     settled: screen.getByRole("button", { name: /^Settled/ }),
@@ -129,6 +178,7 @@ async function openSidebar(
     viewport: container.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!,
     async [Symbol.asyncDispose]() {
       await screen[Symbol.asyncDispose]();
+      registry.dispose();
       style.remove();
       __setClientSettingsForTests(previousSettings);
     },
@@ -229,4 +279,77 @@ it.each([
   });
   expect(sidebar.row(0).textContent).toContain("Chat 0");
   expect(sidebar.row(0).textContent?.includes("No project")).toBe(shown);
+});
+
+it("shows each row's agent only while the rows on screen differ", async () => {
+  const handedOff = { providerInstanceHistory: [ProviderInstanceId.make("codex")] };
+  const start = [
+    chat(0, on("pi")),
+    chat(1, { ...on("pi"), ...handedOff }),
+    chat(2, { ...on("pi"), ...inGrowth }),
+  ];
+  await using sidebar = await openSidebar(start);
+  const agentsOn = (index: number) =>
+    [...sidebar.row(index).querySelectorAll("[data-agent]")].map((icon) =>
+      icon.getAttribute("data-agent"),
+    );
+  expect([0, 1, 2].map(agentsOn)).toEqual([[], [], []]);
+
+  await act(() =>
+    useThreads.setState({ threads: start.with(2, chat(2, { ...on("codex"), ...inGrowth })) }),
+  );
+  expect([0, 1, 2].map(agentsOn)).toEqual([["pi"], ["codex", "pi"], ["codex"]]);
+
+  // Codex is only in Growth, so closing it leaves rows that are all on Pi.
+  await sidebar.section.click();
+  await expect.poll(() => sidebar.row(2)).toBeNull();
+  expect([0, 1].map(agentsOn)).toEqual([[], []]);
+});
+
+it("settles the quiet chats together, and leaves pinned ones", async () => {
+  await using sidebar = await openSidebar([
+    chat(0),
+    chat(1),
+    chat(2, { hasPendingUserInput: true }),
+    chat(3, { pinnedAt: "2026-01-02T00:00:00.000Z" }),
+    chat(4, inGrowth),
+  ]);
+  await sidebar.screen.getByRole("button", { name: "Chat options" }).click();
+  await sidebar.screen.getByRole("menuitem", { name: "Settle 2 quiet" }).click();
+  expect(settleThread.mock.calls.map(([ref]) => ref)).toEqual(
+    ["chat-0", "chat-1"].map((id) => scopeThreadRef(environmentId, ThreadId.make(id))),
+  );
+});
+
+const captain = (index: number, name: string, overrides: Partial<EnvironmentThreadShell> = {}) =>
+  chat(index, { title: name, group: { id: `captain-chat-${index}`, name }, ...overrides });
+
+it("names the captains' machines only when they differ, and lines up their times", async () => {
+  vi.mocked(useEnvironmentIdentities).mockReturnValue([
+    { environmentId, label: "Studio" },
+    { environmentId: otherEnvironmentId, label: "Laptop" },
+  ]);
+  const led = { group: { id: "captain-chat-1", name: "Sharky" } };
+  const start = [chat(0), captain(1, "Sharky"), captain(2, "Otto"), chat(3, led), chat(4, led)];
+  await using sidebar = await openSidebar(start);
+  const row = (name: string) =>
+    sidebar.screen.getByRole("button", { name: new RegExp(`^${name}`) }).element();
+  const timeEnd = (name: string) => boxOf(row(name).querySelector("time, .tabular-nums")!).right;
+  expect(row("Sharky").textContent).not.toContain("Studio");
+  expect(row("Otto").textContent).not.toMatch(/Studio|Captain/);
+  expect(timeEnd("Sharky")).toBe(timeEnd("Otto"));
+
+  // The crew's button shares the second line, so it must not cover the name or the time.
+  const crew = sidebar.screen.getByRole("button", { name: "2 threads under Sharky" });
+  expect(boxOf(crew.element()).top).toBeGreaterThanOrEqual(
+    boxOf(row("Sharky").querySelector("time, .tabular-nums")!).bottom - 4,
+  );
+
+  await act(() =>
+    useThreads.setState({
+      threads: start.with(2, { ...captain(2, "Otto"), environmentId: otherEnvironmentId }),
+    }),
+  );
+  await expect.poll(() => row("Sharky").textContent).toContain("Studio");
+  expect(row("Otto").textContent).toContain("Laptop");
 });
