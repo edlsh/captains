@@ -1,10 +1,4 @@
-import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
-import type {
-  EnvironmentId,
-  RuntimeRequestId,
-  ThreadId,
-  UserInputAttachments,
-} from "@t3tools/contracts";
+import type { EnvironmentId, RuntimeRequestId, ThreadId, UserInputAttachments } from "../contracts";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
@@ -12,6 +6,7 @@ import { useStableCallback } from "../../../hooks/useStableCallback";
 import type { PendingUserInput } from "../../../session-logic";
 import {
   type AskReply,
+  type AskThread,
   askView,
   formAnswers,
   type HeldAnswers,
@@ -34,7 +29,7 @@ const responseTo = (questionId: string, reply: AskReply) => ({
 /** Shows a Pi ask_user call as one form, and answers its later dialogs from what was submitted. */
 export function usePiAskForm(input: {
   readonly environmentId: EnvironmentId;
-  readonly projection: ThreadStructure | null;
+  readonly projection: AskThread | null;
   readonly pendingUserInputs: PendingUserInput[];
   readonly respond: (command: {
     environmentId: EnvironmentId;

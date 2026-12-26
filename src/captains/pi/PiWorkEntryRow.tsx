@@ -4,7 +4,7 @@ import {
   turnItemOutputImages,
   turnItemOutputText,
 } from "@t3tools/client-runtime/work-log/item-detail";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2ProjectedTurnItem } from "../contracts";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { useSyncLayout } from "@legendapp/list/react";
 import * as DateTime from "effect/DateTime";

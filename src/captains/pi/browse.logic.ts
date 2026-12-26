@@ -1,4 +1,4 @@
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "../contracts";
 
 import { isPiTool, isRecord } from "./pi.logic";
 

@@ -13,7 +13,7 @@ import type {
   ScheduledTask,
   ThreadGroup,
   ThreadId,
-} from "@t3tools/contracts";
+} from "./contracts";
 import { useMessages } from "gt-react";
 
 import { newMessageId, newThreadId, randomUUID } from "../../lib/utils";

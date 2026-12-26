@@ -11,7 +11,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "./contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { create } from "zustand";
@@ -216,7 +216,15 @@ it("keeps Chats under the captains, and rests Working on Settled at the bottom",
 });
 
 it("holds the bottom shelves still while the lists above them change size", async () => {
-  const start = [chat(0), chat(1), chat(2, inGrowth), chat(3, inGrowth), chat(4, working)];
+  const start = [
+    chat(0),
+    chat(1),
+    chat(2, inGrowth),
+    chat(3, inGrowth),
+    chat(4, working),
+    // From 0.1.18, an empty Settled is plain text.
+    chat(5, settled),
+  ];
   await using sidebar = await openSidebar(start);
   const settledRow = sidebar.settled.element().closest("li")!;
   const settledTop = boxOf(settledRow).top;

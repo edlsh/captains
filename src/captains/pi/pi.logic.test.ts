@@ -5,8 +5,10 @@ import {
   countToolNames,
   latestTodoCall,
   nestScriptCalls,
+  runIsLive,
   scriptOutput,
   scriptTitle,
+  selectPiTodo,
   todoCallLabel,
   todoTaskList,
 } from "./pi.logic";
@@ -145,5 +147,16 @@ describe("todo list", () => {
       item("running", { toolName: "todo", status: "running" }),
     ].map((value) => ({ item: value }));
     expect(latestTodoCall({ visibleTurnItems: rows } as never)?.item.id).toBe("new");
+  });
+
+  it("keeps the todo call and the live run when T3 hands out selected parts", () => {
+    const rows = [item("old", { toolName: "todo" }), item("new", { toolName: "todo" }), item("x")];
+    const selected = selectPiTodo({
+      runs: [{ status: "completed" }, { status: "running" }],
+      visibleTurnItems: rows.map((value) => ({ item: value })),
+    } as never);
+    expect(latestTodoCall(selected)?.item.id).toBe("new");
+    expect(runIsLive(selected)).toBe(true);
+    expect(selectPiTodo({ runs: [], visibleTurnItems: [] } as never)).toBeNull();
   });
 });

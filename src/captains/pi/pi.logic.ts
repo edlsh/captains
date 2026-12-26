@@ -4,7 +4,7 @@ import {
   type OrchestrationV2TurnItem,
   type OrchestrationV2ProjectedTurnItem,
   PlanId,
-} from "@t3tools/contracts";
+} from "../contracts";
 
 import type { TaskListPlan, WorkLogEntry } from "../../../session-logic";
 
@@ -200,6 +200,18 @@ export function latestTodoCall(projection: Pick<ThreadStructure, "visibleTurnIte
     ({ item }) => isPiTool(item, "todo") && item.status === "completed",
   );
   return row && isPiTool(row.item, "todo") ? { ...row, item: row.item } : null;
+}
+
+/** The parts of a thread its todo list is read from, for T3 versions that hand out selected parts. */
+export function selectPiTodo(
+  thread: ThreadStructure | null,
+): Pick<ThreadStructure, "runs" | "visibleTurnItems"> | null {
+  const call = latestTodoCall(thread);
+  if (thread === null || call === null) return null;
+  return {
+    runs: thread.runs.filter((run) => LIVE_RUN_STATUSES.has(run.status)),
+    visibleTurnItems: [call],
+  };
 }
 
 const TODO_STATUS_LABELS: Readonly<Record<string, string>> = {

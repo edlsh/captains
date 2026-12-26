@@ -1,5 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ThreadGroup } from "@t3tools/contracts";
+import type { ThreadGroup } from "./contracts";
 import { create } from "zustand";
 
 import { threadKeyOf } from "./captains.logic";

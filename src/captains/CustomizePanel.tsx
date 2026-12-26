@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "./contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useId, useState } from "react";

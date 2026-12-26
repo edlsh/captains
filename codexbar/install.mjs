@@ -20,7 +20,16 @@ const home = homedir();
 const checkout = process.env.CAPTAINS_DIR || join(home, "t3code-captains");
 const base = pathToFileURL(join(checkout, "apps/server/package.json"));
 const fromT3 = (name) => import(import.meta.resolve(name, base));
-const t3 = await fromT3("@t3tools/contracts");
+// T3 0.1.18 dropped the package root, so its names come from the modules that hold them.
+const contracts = JSON.parse(
+  readFileSync(join(checkout, "packages/contracts/package.json"), "utf8"),
+).exports["."]
+  ? [""]
+  : ["/environment", "/providerUsageLimits", "/rpc"];
+const t3 = Object.assign(
+  {},
+  ...(await Promise.all(contracts.map((path) => fromT3("@t3tools/contracts" + path)))),
+);
 const NodeWS = await fromT3("@effect/platform-node/NodeWS");
 const Effect = await fromT3("effect/Effect");
 const Layer = await fromT3("effect/Layer");

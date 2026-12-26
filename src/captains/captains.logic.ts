@@ -14,7 +14,7 @@ import {
   type ProjectIconColor,
   type ThreadGroup,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "./contracts";
 
 /*
  * Everything here lives in T3 Code's own thread groups, so any agent can change the sidebar with
