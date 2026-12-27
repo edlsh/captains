@@ -139,6 +139,17 @@ describe("ask_user form", () => {
     ).toBe("\u2714 Done (2 selected)");
   });
 
+  it("answers a numbered multi-select without asking it again", () => {
+    const numbered = select(
+      `${TITLES[1]}\n\nPick one or type option numbers separated by commas (1, 2). Add custom text with + or type your own answer.`,
+      ["1. Mac, Intel", "2. Windows \u2014 x64", "3. Linux"],
+    );
+    expect(reply(numbered)).toBe("1, 3");
+    expect(reply(numbered, { ask: [undefined, { selected: [1] }] })).toBe("2. Windows \u2014 x64");
+    expect(reply(numbered, { ask: [undefined, { text: "Only BSD" }] })).toBe("Only BSD");
+    expect(reply(numbered, {})).toBe("form");
+  });
+
   it("sends typed text through the custom response dialog", () => {
     const typed: HeldAnswers = { ask: [{ text: "Beta" }] };
     expect(reply(select(TITLES[0]!, ["Stable \u2014 Weekly", "Nightly", CUSTOM]), typed)).toBe(
