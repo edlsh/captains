@@ -224,6 +224,18 @@ describe("commands", () => {
 });
 
 describe("edits", () => {
+  it("loads what happened to each file of a patch when its row opens", () => {
+    const patch = (input: Record<string, unknown>, extra?: Record<string, unknown>) =>
+      nativeItem(
+        tool("Edited 2 files", { file_path: "/w/a.ts", operation: "modify", ...input }, extra),
+      );
+    const files = ["/w/a.ts", "/w/b.ts"];
+    expect(droidItemFetches(patch({ files }, closed))).toBe(true);
+    // One file's operation is in the input already, and a running patch has nothing to load.
+    expect(droidItemFetches(patch({}, closed))).toBe(false);
+    expect(droidItemFetches(patch({ files }, { status: "running" }))).toBe(false);
+  });
+
   const hunk = "@@ -1,1 +1,1 @@\n-a\n+b\n";
   const patchOf = (item: OrchestrationV2TurnItem) => {
     const native = nativeItem(item);

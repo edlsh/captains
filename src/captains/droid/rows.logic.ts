@@ -173,7 +173,7 @@ function edit(item: Tool, path: string, input: Input): Item {
       ...base,
       changes:
         files.length > 1
-          ? files.map((file) => ({ operation: "modify", path: file }))
+          ? files.map((file) => ({ operation: "changed", path: file }))
           : [{ operation: asked, path }],
     };
   }
@@ -576,6 +576,10 @@ export const isDroidItem = (item: Item) => droidItems.has(item);
 export function droidItemFetches(item: Item): boolean | undefined {
   if (!droidItems.has(item)) return undefined;
   if (item.type === "command_execution") return item.outputOmitted === true;
+  // A closed row knows only the names of a patch's files, not what happened to each.
+  if (item.type === "file_change") {
+    return settled(item) && item.diffStr === undefined && (item.changes?.length ?? 0) > 1;
+  }
   return item.type === "web_search" ? settled(item) : undefined;
 }
 
