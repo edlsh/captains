@@ -1,0 +1,95 @@
+diff --git a/apps/web/src/components/DiffPanel.tsx b/apps/web/src/components/DiffPanel.tsx
+index 5f25600e..4caa4134 100644
+--- a/apps/web/src/components/DiffPanel.tsx
++++ b/apps/web/src/components/DiffPanel.tsx
+@@ -41,6 +41,7 @@ import {
+   resolveDiffPathForWorkspace,
+ } from "../diffFileActions";
+ import { toolCallDiff } from "../lib/toolCallDiff";
++import { useDroidItemSource } from "./captains/droid/useDroidRows";
+ import { useCheckpointDiff, useTurnItemDetail } from "~/state/queries";
+ import {
+   branchChangesStatusRevision,
+@@ -496,7 +497,10 @@ export default function DiffPanel({
+         toolCallTarget.revision,
+       ])
+     : null;
+-  const toolCallDetail = useTurnItemDetail(visible ? toolCallTarget : null);
++  const toolCallDetail = useTurnItemDetail(
++    visible ? toolCallTarget : null,
++    useDroidItemSource(toolCallTarget)?.detail,
++  );
+   const toolCallItem = useRetainedScopedValue(
+     toolCallScopeKey,
+     toolCallDetail.data?.item ?? null,
+diff --git a/apps/web/src/components/chat/ThreadTimeline.tsx b/apps/web/src/components/chat/ThreadTimeline.tsx
+index 33ee22ae..b60469fe 100644
+--- a/apps/web/src/components/chat/ThreadTimeline.tsx
++++ b/apps/web/src/components/chat/ThreadTimeline.tsx
+@@ -3,6 +3,7 @@ import { type ComponentProps, useLayoutEffect } from "react";
+ import { useIncrementalTimelineEntries } from "../../hooks/useIncrementalTimelineEntries";
+ import type { TimelineEntriesInput, TimelineEntry } from "../../session-logic";
+ import { useThreadNodes, useTimelineVisibleTurnItems } from "../../state/entities";
++import { useDroidRows } from "../captains/droid/useDroidRows";
+ import {
+   peekRememberedThreadTimeline,
+   rememberReadyThreadTimeline,
+@@ -38,7 +39,10 @@ export function ThreadTimeline({
+   syncing: boolean;
+   detailLoading: boolean;
+ }) {
+-  const visibleTurnItems = useTimelineVisibleTurnItems(threadDetailRef);
++  const { rows: visibleTurnItems, source } = useDroidRows(
++    threadDetailRef,
++    useTimelineVisibleTurnItems(threadDetailRef),
++  );
+   const nodes = useThreadNodes(threadDetailRef);
+   const remembered = peekRememberedThreadTimeline<ReadonlyArray<TimelineEntry>>(activeThreadKey);
+   const serverEntries = useIncrementalTimelineEntries(
+@@ -66,7 +70,12 @@ export function ThreadTimeline({
+   }, [activeThreadKey, detailLoading, entries]);
+   return (
+     <FileLinkOpenerContext value={openFileLinkFromChat}>
+-      <MessagesTimeline {...timelineProps} syncing={syncing} timelineEntries={displayedEntries} />
++      <MessagesTimeline
++        {...timelineProps}
++        {...source}
++        syncing={syncing}
++        timelineEntries={displayedEntries}
++      />
+     </FileLinkOpenerContext>
+   );
+ }
+diff --git a/apps/web/src/components/chat/V2ItemInspector.tsx b/apps/web/src/components/chat/V2ItemInspector.tsx
+index ad4a9b12..22fda080 100644
+--- a/apps/web/src/components/chat/V2ItemInspector.tsx
++++ b/apps/web/src/components/chat/V2ItemInspector.tsx
+@@ -31,6 +31,7 @@ import { cn } from "../../lib/utils";
+ import { useDiffThemeName } from "../../lib/diffRendering";
+ import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
+ import { useTurnItemDetail } from "../../state/queries";
++import { droidItemFetches, isDroidItem } from "../captains/droid/rows.logic";
+ import { Button } from "../ui/button";
+ import ChatMarkdown from "../ChatMarkdown";
+ import { ChatMarkdownAssetImage } from "./ChatMarkdownMedia";
+@@ -145,7 +146,7 @@ function useFetchedTurnItem(
+   skip = false,
+ ) {
+   const wireItem = projectedItem.item;
+-  const fetches = !skip && turnItemNeedsDetailFetch(wireItem);
++  const fetches = droidItemFetches(wireItem) ?? (!skip && turnItemNeedsDetailFetch(wireItem));
+   const detail = useTurnItemDetail(
+     fetches
+       ? {
+@@ -158,7 +159,10 @@ function useFetchedTurnItem(
+     source?.detail,
+   );
+   const fetchedItem = detail.data?.item;
+-  const item = fetchedItem?.type === wireItem.type ? fetchedItem : wireItem;
++  const item =
++    fetchedItem && (fetchedItem.type === wireItem.type || isDroidItem(fetchedItem))
++      ? fetchedItem
++      : wireItem;
+   return {
+     item,
+     output: {

@@ -157,6 +157,15 @@ Run this again in a day or two to catch up."
   else
     say "This T3 Code version lacks the hooks for Pi views. Skipping them."
   fi
+  local rows=""
+  for candidate in "$here"/src/droid-rows*.patch; do
+    if git apply --check "$candidate" 2>/dev/null; then rows="$candidate"; break; fi
+  done
+  if [ -n "$rows" ]; then
+    git apply "$rows"
+  else
+    say "The Droid Workstreams rows don't fit T3 Code $version. Skipping them."
+  fi
   grep -qx '/dist' .git/info/exclude 2>/dev/null || { mkdir -p .git/info; echo '/dist' >> .git/info/exclude; }
   git add -A apps/web/src
   git -c user.name=captains -c user.email=captains@localhost -c commit.gpgsign=false commit --quiet --no-verify -m "$mark"

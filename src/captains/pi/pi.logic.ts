@@ -7,6 +7,7 @@ import {
 } from "../contracts";
 
 import type { TaskListPlan, WorkLogEntry } from "../../../session-logic";
+import { isDroidScript } from "../droid/rows.logic";
 
 type ToolItem = Extract<OrchestrationV2TurnItem, { readonly type: "dynamic_tool" }>;
 
@@ -27,9 +28,12 @@ function piPayload(output: unknown, kind: string): Record<string, unknown> | nul
 
 // Scripts
 
+/** Droid Workstreams' scripts are given Pi's name for one, so both are drawn here. */
 export function scriptItem(entry: WorkLogEntry): OrchestrationV2ProjectedTurnItem | null {
   const projected = entry.projectedItem;
-  return projected && isPiTool(projected.item, "codemode") ? projected : null;
+  return projected && (isPiTool(projected.item, "codemode") || isDroidScript(projected.item))
+    ? projected
+    : null;
 }
 
 // Requests stay in the list, where the user answers them.
@@ -63,8 +67,11 @@ export function scriptCode(input: unknown): string | null {
   return typeof code === "string" && code.trim() ? code.trim() : null;
 }
 
-/** A script that opens with a comment says what it does. */
+/** A script that opens with a comment says what it does. Droid Workstreams sends a title. */
 export function scriptTitle(input: unknown): string | null {
+  if (isRecord(input) && typeof input.title === "string" && input.title.trim()) {
+    return input.title.trim();
+  }
   for (const line of scriptCode(input)?.split("\n", 5) ?? []) {
     const comment = /^\s*\/\/\s*(.*?)\s*$/.exec(line)?.[1];
     if (comment === undefined) return null;
