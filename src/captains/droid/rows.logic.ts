@@ -167,7 +167,15 @@ function edit(item: Tool, path: string, input: Input): Item {
   const asked = text(input.operation) ?? ("content" in input ? "add" : "modify");
   const base = { ...baseOf(item), type: "file_change" as const, fileName: path };
   if (item.outputOmitted || item.output == null) {
-    return { ...base, changes: [{ operation: asked, path }] };
+    // The operation is the first file's, and the others have none until the row is opened.
+    const files = Array.isArray(input.files) ? input.files.flatMap((file) => text(file) ?? []) : [];
+    return {
+      ...base,
+      changes:
+        files.length > 1
+          ? files.map((file) => ({ operation: "modify", path: file }))
+          : [{ operation: asked, path }],
+    };
   }
   const reported = reportedChanges(item.output);
   if (reported.length > 0) {
@@ -197,6 +205,13 @@ const SHOWN_LINES =
   /\s*(?:<system-reminder>)?\[Showing lines (\d+)-\d+ of (\d+) total lines\](?:<\/system-reminder>)?\s*$/;
 const NOT_KEPT = /^Read .+?: (lines? .+?); the file holds the bytes\.?$/s;
 
+/** T3 takes the text of a read for the file's own lines, unless a file without lines is beside it. */
+const readNote = (path: string, note: string) => ({
+  type: "text",
+  text: note,
+  file: { filePath: path, content: "", startLine: 0 },
+});
+
 function read(item: Tool, path: string, input: Input): Item {
   const image = viewedImagePreviewPath(path);
   const { offset, limit } = input;
@@ -210,16 +225,16 @@ function read(item: Tool, path: string, input: Input): Item {
   };
   if (item.outputOmitted || item.status !== "completed" || image !== undefined) return native;
   if (isRecord(item.output) && isRecord(item.output.file)) return native;
+  if (item.output == null) {
+    const note = "No text to show. Droid doesn’t keep what a script reads.";
+    return { ...native, output: readNote(path, note) };
+  }
   const raw = outputText(item.output);
   if (raw === "") return native;
   const kept = NOT_KEPT.exec(raw.trim());
-  // Without a path in its input, T3 shows the text as it is and not as the file's first line.
   if (kept) {
-    return {
-      ...native,
-      input: {},
-      output: `Read ${kept[1]}. Droid doesn’t keep what a script reads.`,
-    };
+    const note = `Read ${kept[1]}. Droid doesn’t keep what a script reads.`;
+    return { ...native, output: readNote(path, note) };
   }
   const shown = SHOWN_LINES.exec(raw);
   const body = shown ? raw.slice(0, shown.index) : raw;
@@ -228,10 +243,14 @@ function read(item: Tool, path: string, input: Input): Item {
   if (body.startsWith(CUT) && !NUMBERED_LINE.test(lines[0] ?? "")) lines.shift();
   const matches = lines.map((line) => NUMBERED_LINE.exec(line));
   const numbered = matches.length > 0 && matches.every((match) => match !== null);
-  if (!numbered && body.startsWith(CUT)) return { ...native, input: {}, output: raw };
   const first = numbered
     ? Number(matches[0]?.[1])
     : Number(shown?.[1] ?? (typeof offset === "number" && offset > 0 ? offset : 1));
+  // The outline of a long file jumps from line to line, and T3 would count on from the first.
+  const jumps = numbered && matches.some((match, index) => Number(match?.[1]) !== first + index);
+  if (jumps || (!numbered && body.startsWith(CUT))) {
+    return { ...native, output: readNote(path, raw) };
+  }
   const content = numbered ? matches.map((match) => match?.[2] ?? "") : lines;
   return {
     ...native,
@@ -249,6 +268,7 @@ function read(item: Tool, path: string, input: Input): Item {
 }
 
 const CUT_RESULTS = "Earlier results not shown";
+const LEFT_OUT = /^\(\d+ bytes left out\)$/;
 
 function grepResults(raw: string, root: string): ReadonlyArray<SearchResult> {
   const list = jsonList(raw);
@@ -256,8 +276,10 @@ function grepResults(raw: string, root: string): ReadonlyArray<SearchResult> {
     const body = raw.replace(CUT, "");
     const lines = body.split("\n").filter((line) => line.trim() !== "");
     if (/^No (?:files|matches)/i.test(body)) return [];
-    if (lines.every((line) => /^(?:\/|\.\/)[^:]*$/.test(line))) {
-      return lines.map((line) => ({ fileName: line }));
+    if (lines.every((line) => /^(?:\/|\.\/)[^:]*$/.test(line) || LEFT_OUT.test(line))) {
+      return lines.map((line) =>
+        LEFT_OUT.test(line) ? { fileName: root, preview: line } : { fileName: line },
+      );
     }
     return parseGrepOutput(body, root) ?? [{ fileName: root, preview: body }];
   }
@@ -319,7 +341,8 @@ const MAX_SNIPPET = 400;
 
 function webResults(raw: string): NonNullable<ItemOf<"web_search">["results"]> {
   const results = raw.split(/\n-{3,}\n/).flatMap((block) => {
-    const url = /^\s*URL: *(https?:\/\/\S+)/m.exec(block)?.[1];
+    // An address that Droid shortened has no scheme, and T3 then shows the title without a link.
+    const url = /^\s*URL: *(\S+)/m.exec(block)?.[1];
     if (url === undefined) return [];
     const title = /\*\*(.+?)\*\*/.exec(block)?.[1];
     const snippet = block
@@ -340,7 +363,7 @@ function webResults(raw: string): NonNullable<ItemOf<"web_search">["results"]> {
     ];
   });
   if (results.length > 0) return results;
-  const urls = raw.match(/https?:\/\/[^\s<>"')\]]+/g) ?? [];
+  const urls = raw.match(/https?:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:]/g) ?? [];
   return [...new Set(urls)].map((url) => ({ url }));
 }
 
@@ -436,13 +459,36 @@ function workstreamLabel(toolName: string, input: Input): string | undefined {
 // `mcp__server__tool` and `server.tool` keep the integration row T3 gives them.
 const MCP_NAME = /^mcp__|^[\w-]+\.[\w-]+$/;
 const CREATE_START = /^\{"file_path":"((?:[^"\\]|\\.)+)","content":/;
+// The cut can fall inside an escaped character, which is then left out.
+const COMMAND_START = /^\{"command":"((?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))+)/;
+const SCRIPT_START = /^\{(?:"title":"((?:[^"\\]|\\.)+)",)?"(?:code|script)":/;
+
+/**
+ * Above 16 KiB the web client gets only the start of the input, which can still say what the call
+ * is. An opened row loads the rest.
+ */
+function convertCut(item: Tool, toolName: string, input: Input): Item {
+  const summary = String(input.summary);
+  const found = (start: RegExp) => {
+    const string = start.exec(summary)?.[1];
+    return string === undefined ? undefined : text(parseJson(`"${string}"`));
+  };
+  const path = found(CREATE_START);
+  if (path !== undefined) return edit(item, path, { content: "" });
+  if (SCRIPT_START.test(summary)) {
+    const title = found(SCRIPT_START) ?? (toolName === "js" ? undefined : toolName);
+    return named(item, SCRIPT_TOOL, { ...input, ...(title === undefined ? {} : { title }) });
+  }
+  const start = found(COMMAND_START);
+  if (start === undefined) return item;
+  const description = toolName === "Ran command" ? undefined : toolName;
+  const ran = command(item, { command: start, description });
+  return ran.type === "command_execution" ? { ...ran, outputOmitted: true } : ran;
+}
 
 function convertTool(item: Tool, toolName: string): Item {
-  // Above 16 KiB the web client gets only the start of the input, which can still name the file.
   if (isRecord(item.input) && item.input.truncated === true) {
-    const path = CREATE_START.exec(String(item.input.summary))?.[1];
-    const named = path === undefined ? undefined : parseJson(`"${path}"`);
-    return typeof named === "string" ? edit(item, named, { content: "" }) : item;
+    return convertCut(item, toolName, item.input);
   }
   const input = isRecord(item.input) ? item.input : {};
   const path = text(input.file_path);

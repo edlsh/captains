@@ -1,16 +1,22 @@
 import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
-import { fileReadExcerpt, turnItemOutputText } from "@t3tools/client-runtime/work-log/item-detail";
+import {
+  fileReadExcerpt,
+  turnItemNeedsDetailFetch,
+  turnItemOutputText,
+} from "@t3tools/client-runtime/work-log/item-detail";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import { toolCallDiff } from "../../../lib/toolCallDiff";
 import { deriveTimelineEntriesFromVisibleTurnItems } from "../../../session-logic";
+import { resolveExternalWebLinkHref } from "../../chat/externalLinkContextMenu";
 import { workEntryDisplayLabel } from "../../chat/MessagesTimeline.logic";
 import type { OrchestrationV2ProjectedTurnItem, OrchestrationV2TurnItem } from "../contracts";
 import { nestScriptCalls, scriptTitle } from "../pi/pi.logic";
 import {
   commandOutputView,
   droidItemFetches,
+  isDroidScript,
   isWorkstreamsProvider,
   nativeItem,
   nativeRows,
@@ -114,6 +120,11 @@ describe("closed rows", () => {
       { file_path: "/w/src/a.ts", operation: "modify" },
       "square-pen: Edited w/src/a.ts",
     ],
+    [
+      "Edited 3 files",
+      { file_path: "/w/a.ts", operation: "add", files: ["/w/a.ts", "/w/b.ts", "/w/c.ts"] },
+      "square-pen: w/a.ts +2 more",
+    ],
     ["Glob", { glob: "*.ts", path: "/w/src" }, "search: Searched files *.ts in src"],
   ])("%s %j", (toolName, input, expected) => {
     expect(rowText(tool(toolName, input, closed))).toBe(expected);
@@ -128,6 +139,27 @@ describe("closed rows", () => {
       'square-pen: Created w/src/big "a".ts',
     );
   });
+
+  it("keeps a long command and a long script what they are until they are opened", () => {
+    const cut = (toolName: string, input: unknown, length: number) =>
+      tool(toolName, {
+        truncated: true,
+        summary: `${JSON.stringify(input).slice(0, length)}…`,
+      });
+    // The cut falls inside the second line break.
+    const command = { command: 'cat <<EOF\n"x"\n'.repeat(2), description: "Write the file" };
+    const ran = cut("Write the file", command, 29);
+    expect(rowText(ran)).toBe("terminal: Write the file");
+    expect(nativeItem(ran)).toMatchObject({ input: 'cat <<EOF\n"x"' });
+    expect(droidItemFetches(nativeItem(ran))).toBe(true);
+
+    const code = { title: 'Update "a"', code: '// Update "a"\nawait tools.Edit({})' };
+    const script = nativeItem(cut("js", code, 50));
+    expect(isDroidScript(script) && script.type === "dynamic_tool" && script.input).toMatchObject({
+      title: 'Update "a"',
+    });
+    expect(turnItemNeedsDetailFetch(script)).toBe(true);
+  });
 });
 
 describe("what stays T3's own row", () => {
@@ -137,6 +169,14 @@ describe("what stays T3's own row", () => {
       tool("Bash", { command: "ls" }, { nativeItemRef: { driver: "pi" } }),
     ],
     ["an MCP call", tool("linear.get_issue", { command: "x" })],
+    [
+      "a call of T3's own tools",
+      tool(
+        "t3-code.t3_thread_start",
+        { title: "x" },
+        { output: { content: [{ type: "text", text: "Started" }], _meta: { droid: { v: 1 } } } },
+      ),
+    ],
     [
       "a command with an input Droid does not have",
       tool("deploy", { command: "up", region: "eu" }),
@@ -269,9 +309,32 @@ describe("reads", () => {
     expect(readOf(text, input)).toMatchObject({ path: "/w/a.ts", startLine, lines });
   });
 
-  it("does not pass off a note about the file as its first line", () => {
-    const note = "Read /w/a.ts: lines 1-2 (2 lines, 14 B); the file holds the bytes";
-    expect(readOf(note)).toBeNull();
+  it.each([
+    [
+      "a note about the file",
+      blocks("Read /w/a.ts: lines 1-2 (2 lines, 14 B); the file holds the bytes"),
+      "Read lines 1-2 (2 lines, 14 B). Droid doesn’t keep what a script reads.",
+    ],
+    [
+      "no text, as for a read inside a script",
+      {},
+      "No text to show. Droid doesn’t keep what a script reads.",
+    ],
+    [
+      "the outline of a long file",
+      result("5→class A {\n19→class B {"),
+      "5→class A {\n19→class B {",
+    ],
+  ])("does not pass off %s as the file's first lines", (_name, extra, shown) => {
+    const item = nativeItem(tool("Read", { file_path: "/w/a.ts" }, extra));
+    expect(fileReadExcerpt(item)).toBeNull();
+    expect(turnItemOutputText(item)).toBe(shown);
+    expect(rowText(item)).toBe("eye: Read w/a.ts");
+  });
+
+  it("says nothing about a read that is not done", () => {
+    const running = nativeItem(tool("Read", { file_path: "/w/a.ts" }, { status: "running" }));
+    expect(turnItemOutputText(running)).toBeNull();
   });
 });
 
@@ -296,6 +359,16 @@ describe("searches", () => {
     });
   });
 
+  it("lists every match of a search without lines around them", () => {
+    expect(search("/w/src/a.ts:3:foo\n/w/src/a.ts:9:foo: 12: x\n/w/src/b.ts:1:foo")).toMatchObject({
+      results: [
+        { fileName: "/w/src/a.ts", line: 3, preview: "foo" },
+        { fileName: "/w/src/a.ts", line: 9, preview: "foo: 12: x" },
+        { fileName: "/w/src/b.ts", line: 1, preview: "foo" },
+      ],
+    });
+  });
+
   it("keeps the matches after a cut and says some are missing", () => {
     const whole = JSON.stringify([match(1), match(2), match(3)]);
     const item = search(`[Earlier output truncated]\n\n${whole.slice(20)}`);
@@ -306,8 +379,18 @@ describe("searches", () => {
     ]);
   });
 
-  it("says when nothing matched", () => {
-    expect(turnItemOutputText(search("[]"))).toBe("No matches.");
+  it("keeps a list of files whose middle is missing", () => {
+    expect(search("/w/src/a.ts\n(512 bytes left out)\n/w/src/my dir/b.ts")).toMatchObject({
+      results: [
+        { fileName: "/w/src/a.ts" },
+        { fileName: "/w/src", preview: "(512 bytes left out)" },
+        { fileName: "/w/src/my dir/b.ts" },
+      ],
+    });
+  });
+
+  it.each(["[]", "No matches found"])("says when nothing matched: %s", (text) => {
+    expect(turnItemOutputText(search(text))).toBe("No matches.");
   });
 });
 
@@ -321,6 +404,20 @@ describe("web", () => {
       type: "web_search",
       results: [{ title: "Schema", url: "https://example.com/schema", snippet: "The schema." }],
     });
+  });
+
+  it("keeps a result whose address Droid shortened, without linking it", () => {
+    const text =
+      'Web Search Results for: "acp"\n\n**Long one**\n   URL: example.com/very/long/pa...\n   \n   See https://x.dev.\n\n---\nFound 1 results';
+    const item = nativeItem(tool("Web search: acp", { query: "acp" }, result(text)));
+    expect(item).toMatchObject({
+      results: [
+        { title: "Long one", url: "example.com/very/long/pa...", snippet: "See https://x.dev." },
+      ],
+    });
+    expect(item.type === "web_search" && resolveExternalWebLinkHref(item.results?.[0]?.url)).toBe(
+      null,
+    );
   });
 });
 
