@@ -6,8 +6,10 @@ import {
   agentsHeading,
   currentAgentName,
   formatCost,
+  nameAgentTasks,
   nameApprovals,
   parseStatus,
+  picksPlan,
   selectWorkstreamThread,
   workstreamAgents,
   workstreamDocuments,
@@ -104,6 +106,30 @@ describe("selectWorkstreamThread", () => {
     expect(select().live).toBe(true);
     expect(select({ providerSessions: [] }).live).toBe(false);
     expect(select({ providerSessions: [{ id: "session", status: "stopped" }] }).live).toBe(false);
+  });
+
+  it("follows a compaction from the queue to its end", () => {
+    const compactionWhen = (first: string, second: string, turnItems: unknown[] = []) =>
+      select({
+        runs: [
+          { id: "1", status: first, userMessageId: "m1" },
+          { id: "2", status: second, userMessageId: "m2" },
+        ],
+        messages: [
+          { id: "m1", text: "Should I run /compact?" },
+          { id: "m2", text: "/compact" },
+        ],
+        turnItems,
+      }).compaction;
+    expect(compactionWhen("running", "queued")).toBe("queued");
+    expect(compactionWhen("completed", "running")).toBe("running");
+    expect(compactionWhen("completed", "completed")).toBeNull();
+    // Droid also compacts on its own, in the middle of a turn.
+    const compaction = { type: "compaction", status: "running", runId: "1" };
+    expect(compactionWhen("running", "completed", [compaction])).toBe("running");
+    expect(compactionWhen("running", "completed", [{ ...compaction, status: "completed" }])).toBe(
+      null,
+    );
   });
 });
 
@@ -345,6 +371,39 @@ describe("nameApprovals", () => {
       undefined,
     ]);
     expect(nameApprovals(approvals, null)).toBe(approvals);
+  });
+});
+
+describe("nameAgentTasks", () => {
+  it("gives running agents their current names and leaves other work alone", () => {
+    const task = (kind: string, childThreadId: string | undefined, description: string) =>
+      ({ kind, childThreadId, description }) as Parameters<typeof nameAgentTasks>[0][number];
+    const tasks = [
+      task("subagent", "child-form", "Agent 2"),
+      task("subagent", "child-scout", "Checkout scout"),
+      task("command", undefined, "Agent 2"),
+    ];
+    const nameOf = (childThreadId: string) =>
+      childThreadId === "child-form" ? "Payment form" : null;
+    expect(nameAgentTasks(tasks, { nameOf }).map(({ description }) => description)).toEqual([
+      "Payment form",
+      "Checkout scout",
+      "Agent 2",
+    ]);
+    expect(nameAgentTasks(tasks, null)).toBe(tasks);
+  });
+});
+
+describe("picksPlan", () => {
+  it("is true only for the user's own pick of Plan", () => {
+    const pick = (value: string) => [
+      { id: "effort", value: "high" },
+      { id: "autonomy", value },
+    ];
+    expect(picksPlan(pick("plan"))).toBe(true);
+    // What the bridge reports once Plan is on.
+    expect(picksPlan(pick("plan-on"))).toBe(false);
+    expect(picksPlan(undefined)).toBe(false);
   });
 });
 

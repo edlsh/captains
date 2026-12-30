@@ -1,5 +1,5 @@
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index 783ba932..3e142415 100644
+index 783ba932..717a9bac 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
 @@ -416,6 +416,8 @@ import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
@@ -7,7 +7,7 @@ index 783ba932..3e142415 100644
  import { selectPiTodo } from "./captains/pi/pi.logic";
  import { usePiTaskList } from "./captains/pi/usePiTaskList";
 +import { useAgentThreadName, useWorkstream } from "./captains/droid/useWorkstream";
-+import { nameApprovals } from "./captains/droid/workstream.logic";
++import { nameAgentTasks, nameApprovals } from "./captains/droid/workstream.logic";
  import { NoActiveThreadState } from "./NoActiveThreadState";
  import {
    offersWorkspaceModes,
@@ -27,6 +27,15 @@ index 783ba932..3e142415 100644
    const serverPendingRequests = useThreadStructureValue(
      routeThreadDetailRef,
      selectPendingRequests,
+@@ -2996,7 +3000,7 @@ export default function ChatView(props: ChatViewProps) {
+     isWorking,
+     // A waiting run is checkpoint drain; Stop there reaches its background work.
+     runIsLive: (isWorking && activeRuntime?.status !== "waiting") || phase === "connecting",
+-    pendingBackgroundTasks,
++    pendingBackgroundTasks: nameAgentTasks(pendingBackgroundTasks, workstream),
+     turnItems: backgroundWorkTurnItems,
+     activePendingApproval,
+     activePendingUserInput,
 @@ -4194,7 +4198,9 @@ export default function ChatView(props: ChatViewProps) {
      projectId: detailsProjectId,
      worktreePath: detailsWorktreePath,
@@ -86,6 +95,35 @@ index 0933370c..fcead5bb 100644
    const sideChatState = useAtomValue(sideChatShellAtom, sideChatTabState);
    const subagentsTabState =
      surface.kind !== "subagents" ||
+diff --git a/apps/web/src/components/chat/ComposerControlsBar.tsx b/apps/web/src/components/chat/ComposerControlsBar.tsx
+index 4eb5246d..6e07c3e0 100644
+--- a/apps/web/src/components/chat/ComposerControlsBar.tsx
++++ b/apps/web/src/components/chat/ComposerControlsBar.tsx
+@@ -18,6 +18,7 @@ import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+ import type { ServerProvider } from "@t3tools/contracts/server";
+ import type { EffortDisplay } from "@t3tools/contracts/settings";
+ import { cn } from "~/lib/utils";
++import { PlanLabel } from "../captains/droid/PlanLabel";
+ import { resolveComposerTraitsInput } from "./composerProviderState";
+ import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
+ import { useStableCallback } from "../../hooks/useStableCallback";
+@@ -218,7 +219,15 @@ export function ComposerControlsBar(props: {
+         MODEL_TRIGGER_STATES,
+         composerControlsCollapsed ? "min-w-13 shrink text-xs!" : "min-w-13",
+       )}
+-      triggerSuffix={effort.suffix}
++      triggerSuffix={
++        <>
++          {effort.suffix}
++          <PlanLabel
++            provider={{ driver: selectedProvider, models: selectedProviderModels }}
++            selection={selectedModelSelection}
++          />
++        </>
++      }
+       triggerDetail={effort.detail}
+       triggerShortcuts={
+         pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort"
 diff --git a/apps/web/src/components/chat/ProviderInstanceIcon.tsx b/apps/web/src/components/chat/ProviderInstanceIcon.tsx
 index ee5f98fc..c0ce9ad8 100644
 --- a/apps/web/src/components/chat/ProviderInstanceIcon.tsx
@@ -140,16 +178,17 @@ index 54a8f2a1..eb7de61e 100644
    return (
      <div
 diff --git a/apps/web/src/components/chat/ThreadDetailsPanel.tsx b/apps/web/src/components/chat/ThreadDetailsPanel.tsx
-index 9905562a..20ab9717 100644
+index 9905562a..e851a493 100644
 --- a/apps/web/src/components/chat/ThreadDetailsPanel.tsx
 +++ b/apps/web/src/components/chat/ThreadDetailsPanel.tsx
-@@ -36,6 +36,14 @@ import {
+@@ -36,6 +36,15 @@ import {
    type ThreadDetailsBlockId,
  } from "./threadDetailsItems";
  import { ThreadDetailsBlocks } from "./ThreadDetailsBlocks";
 +import type { Workstream } from "../captains/droid/useWorkstream";
 +import {
 +  WorkstreamAgents,
++  WorkstreamCompact,
 +  WorkstreamCost,
 +  WorkstreamDocuments,
 +  WorkstreamSummary,
@@ -158,7 +197,7 @@ index 9905562a..20ab9717 100644
  import { useAtomValue } from "@effect/atom-react";
  import * as Atom from "effect/reactivity/Atom";
  import { useClientSettings } from "../../hooks/useSettings";
-@@ -100,6 +108,7 @@ interface ThreadDetailsPanelProps extends Pick<
+@@ -100,6 +109,7 @@ interface ThreadDetailsPanelProps extends Pick<
    onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
    usage: ThreadDetailsUsageInput;
    taskList: TaskListPlan | null;
@@ -166,7 +205,7 @@ index 9905562a..20ab9717 100644
  }
  
  const scratchWorkspaceRootAtomFamily = Atom.family((environmentId: EnvironmentId) =>
-@@ -118,6 +127,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
+@@ -118,6 +128,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
      props.activeProjectScripts && visible.scripts ? props.gitCwd : null,
    );
    const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
@@ -174,7 +213,7 @@ index 9905562a..20ab9717 100644
    const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
    const scratchWorkspaceRoot = useAtomValue(scratchWorkspaceRootAtomFamily(props.environmentId));
    const tracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
-@@ -332,12 +342,29 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
+@@ -332,12 +343,29 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
              ) : null,
            relationships:
              density === "full" && !props.draftId && (visible.lineage || visible.sideChats) ? (
@@ -210,40 +249,65 @@ index 9905562a..20ab9717 100644
              ) : null,
            tasks:
              visible.tasks && props.taskList ? (
-@@ -352,7 +379,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
+@@ -352,7 +380,16 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
            ) : null,
            context:
              visible.context && props.usage.contextWindow ? (
 -              <ThreadDetailsContext usage={props.usage.contextWindow} />
-+              <ThreadDetailsContext usage={props.usage.contextWindow}>
++              <ThreadDetailsContext
++                usage={props.usage.contextWindow}
++                action={
++                  workstream?.canCompact ? (
++                    <WorkstreamCompact workstream={workstream} threadRef={activeThreadRef} />
++                  ) : null
++                }
++              >
 +                {workstream ? <WorkstreamCost cost={props.usage.contextWindow.cost} /> : null}
 +              </ThreadDetailsContext>
              ) : null,
            machineLoad: visible.machineLoad ? (
              <ThreadDetailsMachineLoad environmentId={props.environmentId} />
 diff --git a/apps/web/src/components/chat/ThreadDetailsUsage.tsx b/apps/web/src/components/chat/ThreadDetailsUsage.tsx
-index 510a3b98..1d702db5 100644
+index 510a3b98..9465155e 100644
 --- a/apps/web/src/components/chat/ThreadDetailsUsage.tsx
 +++ b/apps/web/src/components/chat/ThreadDetailsUsage.tsx
-@@ -346,7 +346,13 @@ function UsageAccessRow({
+@@ -346,7 +346,16 @@ function UsageAccessRow({
  }
  
  /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
 -export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
 +export function ThreadDetailsContext({
 +  usage,
++  action,
 +  children,
 +}: {
 +  readonly usage: ContextWindowSnapshot;
++  /** Goes in a column of its own after the row. */
++  readonly action?: ReactNode;
 +  readonly children?: ReactNode;
 +}) {
    const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
    const used =
      maxTokens !== null && usage.usedPercentage !== null
-@@ -437,6 +443,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
+@@ -391,7 +400,12 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
+       showHeading={false}
+       data-thread-details-compact-rows
+     >
+-      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
++      <div
++        className={cn(
++          "grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs",
++          action && "grid-cols-[auto_minmax(1.5rem,1fr)_auto_auto] gap-x-2",
++        )}
++      >
+         <UsageRow
+           label={gt({ context: "context window row label" })`Context`}
+           fill={used}
+@@ -437,6 +451,8 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
              </>
            }
          />
++        {action}
 +        {children}
        </div>
      </ThreadDetailsSection>

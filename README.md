@@ -123,9 +123,12 @@ In threads run by the [Droid Workstreams bridge](https://github.com/edlsh/t3-dro
 - **Agents.** Each agent's current name, model and state. One that waits for you comes first, and **Answer** or **Review** takes you to its question or approval.
 - **Stop.** The square stops one agent by sending `/stop` to the thread. T3 Code sends commands only between turns, so mid-turn it waits until the orchestrator is done.
 - **Documents.** The workstream's shared files, with the ones an agent asked you to review on top.
-- **Tasks and credits.** These follow **Agent tasks** and **Context window** in **Settings → Appearance → Thread details**, which are off by default.
+- **Compact.** Next to **Context**, this summarizes the orchestrator's conversation to free up context. Mid-turn it also waits until the orchestrator is done, and the card says so.
+- **Tasks, context and credits.** These follow **Agent tasks** and **Context window** in **Settings → Appearance → Thread details**, which are off by default. Without **Context window** there is no **Compact** button either, but you can still send `/compact`.
 
-The timeline, the agents panel and an open agent's heading show an agent's new name after a rename. If you rename the agent's thread in T3 Code yourself, your name stays.
+The timeline, the agents panel, the line above the composer and an open agent's heading show an agent's new name after a rename. If you rename the agent's thread in T3 Code yourself, your name stays.
+
+When you pick **Plan** under **Autonomy**, the composer shows **Plan** next to the model. Without a default model in T3 Code's settings, new threads start with your last pick, so the label also tells you when a new thread starts in Plan.
 
 Approvals name the agent that asks, and the provider gets the Droid icon. Names, models, waiting agents and documents come from a small status file the bridge writes on the machine it runs on. With an older bridge, the card shows what T3 Code knows by itself.
 

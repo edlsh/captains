@@ -81,6 +81,27 @@ function RequestButton({ agent }: { readonly agent: WorkstreamAgent }) {
   );
 }
 
+/** Sends a slash command to the thread. T3 holds it back while a turn is open. */
+function useSendCommand({ thread }: Workstream, threadRef: ScopedThreadRef) {
+  const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const [sending, setSending] = useState(false);
+  const send = async (command: string, failure: string) => {
+    setSending(true);
+    const result = await startTurn({
+      environmentId: threadRef.environmentId,
+      input: {
+        threadId: threadRef.threadId,
+        message: { messageId: newMessageId(), role: "user", text: command, attachments: [] },
+        runtimeMode: thread.runtimeMode,
+        interactionMode: thread.interactionMode,
+      },
+    });
+    setSending(false);
+    if (result._tag === "Failure") toastManager.add({ type: "error", title: failure });
+  };
+  return { sending, send };
+}
+
 function StopButton({
   agent,
   workstream,
@@ -91,27 +112,9 @@ function StopButton({
   readonly threadRef: ScopedThreadRef;
 }) {
   const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
-  const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
-  const [sending, setSending] = useState(false);
+  const { sending, send } = useSendCommand(workstream, threadRef);
   const { stopCommand } = agent;
   if (stopCommand === null || !canOperate) return null;
-  const { busy, runtimeMode, interactionMode } = workstream.thread;
-  const stop = async () => {
-    setSending(true);
-    const result = await startTurn({
-      environmentId: threadRef.environmentId,
-      input: {
-        threadId: threadRef.threadId,
-        message: { messageId: newMessageId(), role: "user", text: stopCommand, attachments: [] },
-        runtimeMode,
-        interactionMode,
-      },
-    });
-    setSending(false);
-    if (result._tag === "Failure") {
-      toastManager.add({ type: "error", title: `Could not stop ${agent.title}` });
-    }
-  };
   return (
     <SharedTooltipTrigger
       render={
@@ -120,11 +123,10 @@ function StopButton({
           tone="destructive"
           aria-label={`Stop ${agent.title}`}
           disabled={sending || agent.stopQueued}
-          onClick={() => void stop()}
+          onClick={() => void send(stopCommand, `Could not stop ${agent.title}`)}
         />
       }
-      // T3 sends a slash command only between turns.
-      label={busy ? "Stop when the orchestrator's turn ends" : "Stop this agent"}
+      label={workstream.thread.busy ? "Stop when the orchestrator's turn ends" : "Stop this agent"}
       side="left"
     >
       {sending ? (
@@ -353,5 +355,48 @@ export function WorkstreamCost({ cost }: { readonly cost: ContextWindowSnapshot[
       value={value}
       tooltip={<span className="text-foreground">Used by this workstream so far</span>}
     />
+  );
+}
+
+const COMPACTION = { queued: "Compacts after this turn", running: "Compacting…" };
+
+/** The cell after T3's context row, and a line below it while there is something to wait for. */
+export function WorkstreamCompact({
+  workstream,
+  threadRef,
+}: {
+  readonly workstream: Workstream;
+  readonly threadRef: ScopedThreadRef;
+}) {
+  const { sending, send } = useSendCommand(workstream, threadRef);
+  const { busy, compaction } = workstream.thread;
+  return (
+    <>
+      <SharedTooltipTrigger
+        render={
+          <ThreadDetailsControl
+            part="meta"
+            tone="primary"
+            className="me-1.5 self-center"
+            aria-label="Compact the orchestrator's context"
+            disabled={sending || compaction !== null}
+            onClick={() => void send("/compact", "Could not compact the context")}
+          />
+        }
+        label={
+          busy
+            ? "Summarize the orchestrator's conversation when its turn ends"
+            : "Summarize the orchestrator's conversation to free up context"
+        }
+        side="left"
+      >
+        Compact
+      </SharedTooltipTrigger>
+      {compaction === null ? null : (
+        <output className="col-span-full px-2.5 pb-1 text-muted-foreground">
+          {COMPACTION[compaction]}
+        </output>
+      )}
+    </>
   );
 }

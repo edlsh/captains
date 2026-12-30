@@ -5,7 +5,13 @@ import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-wor
 import * as DateTime from "effect/DateTime";
 
 import type { TaskListPlan } from "../../../session-logic";
-import { NodeId, PlanId, type RuntimeRequestId, type ThreadId } from "../contracts";
+import {
+  type ModelSelection,
+  NodeId,
+  PlanId,
+  type RuntimeRequestId,
+  type ThreadId,
+} from "../contracts";
 import { isRecord } from "../pi/pi.logic";
 
 // What T3 itself knows
@@ -43,6 +49,8 @@ export interface WorkstreamThread {
   readonly busy: boolean;
   /** Messages T3 holds back until then. */
   readonly queued: ReadonlyArray<string>;
+  /** A `/compact` that T3 holds back, or a compaction of the orchestrator's context that runs. */
+  readonly compaction: "queued" | "running" | null;
   readonly runtimeMode: ThreadStructure["thread"]["runtimeMode"];
   readonly interactionMode: ThreadStructure["thread"]["interactionMode"];
   readonly agents: ReadonlyArray<ThreadAgent>;
@@ -50,6 +58,7 @@ export interface WorkstreamThread {
 }
 
 const SESSION_ID = /^[0-9a-f-]{36}$/i;
+const COMPACT = /^\s*\/compact(\s|$)/i;
 
 /** `provider-thread:…:native-thread:<id>`, each part encoded. */
 function nativeIdOf(providerThreadId: string | null): string | null {
@@ -72,6 +81,19 @@ export function selectWorkstreamThread(structure: ThreadStructure | null): Works
   const session = structure.providerSessions.find(
     (candidate) => candidate.id === conversation.providerSessionId,
   );
+  const activeRun = resolveActiveThreadRun(structure);
+  const messageOf = (run: ThreadStructure["runs"][number]) =>
+    structure.messages.find((message) => message.id === run.userMessageId)?.text;
+  const queued = structure.runs.flatMap((run) =>
+    run.status === "queued" ? (messageOf(run) ?? []) : [],
+  );
+  const compacting =
+    activeRun !== null &&
+    (COMPACT.test(messageOf(activeRun) ?? "") ||
+      structure.turnItems.some(
+        (item) =>
+          item.type === "compaction" && item.status === "running" && item.runId === activeRun.id,
+      ));
   const records = structure.subagents.filter(
     (agent) => agent.origin === "provider_native" && agent.providerInstanceId === instanceId,
   );
@@ -82,12 +104,13 @@ export function selectWorkstreamThread(structure: ThreadStructure | null): Works
     threadId: thread.id,
     sessionId: sessionId !== null && SESSION_ID.test(sessionId) ? sessionId : null,
     live: session !== undefined && session.status !== "stopped" && session.status !== "error",
-    busy: resolveActiveThreadRun(structure) !== null,
-    queued: structure.runs.flatMap((run) =>
-      run.status === "queued"
-        ? (structure.messages.find((message) => message.id === run.userMessageId)?.text ?? [])
-        : [],
-    ),
+    busy: activeRun !== null,
+    queued,
+    compaction: compacting
+      ? "running"
+      : queued.some((sent) => COMPACT.test(sent))
+        ? "queued"
+        : null,
     runtimeMode: thread.runtimeMode,
     interactionMode: thread.interactionMode,
     agents: [...agents.values()].map((agent) => ({
@@ -462,4 +485,33 @@ export function nameApprovals<
     );
     return agent === undefined ? approval : { ...approval, appName: agent.title };
   });
+}
+
+/** T3 lists the agents a turn left running under the names they started with. */
+export function nameAgentTasks<
+  Task extends {
+    readonly kind: string;
+    readonly description?: string | undefined;
+    readonly childThreadId?: ThreadId | undefined;
+  },
+>(
+  tasks: ReadonlyArray<Task>,
+  workstream: {
+    readonly nameOf: (childThreadId: ThreadId, title: string) => string | null;
+  } | null,
+): ReadonlyArray<Task> {
+  if (workstream === null) return tasks;
+  return tasks.map((task) => {
+    if (task.kind !== "subagent" || !task.childThreadId || !task.description) return task;
+    const description = workstream.nameOf(task.childThreadId, task.description);
+    return description === null ? task : { ...task, description };
+  });
+}
+
+/**
+ * Whether the thread's own pick is Plan. The bridge never reports Plan as the current value, so the
+ * pick T3 stored is the only thing that says it.
+ */
+export function picksPlan(options: ModelSelection["options"]): boolean {
+  return options?.some(({ id, value }) => id === "autonomy" && value === "plan") ?? false;
 }

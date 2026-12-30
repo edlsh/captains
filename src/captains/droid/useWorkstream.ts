@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
-import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
+import { AuthFilesystemReadScope, AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectReadFileResult } from "@t3tools/contracts/project";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -49,21 +50,29 @@ const documentList = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, 
 });
 
 const NO_STATUS_ATOM = Atom.make(null);
-const NOT_WORKSTREAMS_ATOM = Atom.make(false);
+const FALSE_ATOM = Atom.make(false);
 
-/** Whether a provider instance is the bridge. */
-const isWorkstreamsAtom = Atom.family((key: string) => {
-  const [environmentId, instanceId] = JSON.parse(key) as [EnvironmentId, string];
-  return Atom.map(providersIgnoringCheckedAtAtom(environmentId), (providers) =>
-    isWorkstreamsProvider(providers.find((provider) => provider.instanceId === instanceId)),
-  );
-});
+const providerTest = (test: (provider: ServerProvider) => boolean) =>
+  Atom.family((key: string) => {
+    const [environmentId, instanceId] = JSON.parse(key) as [EnvironmentId, string];
+    return Atom.map(providersIgnoringCheckedAtAtom(environmentId), (providers) =>
+      providers.some((provider) => provider.instanceId === instanceId && test(provider)),
+    );
+  });
+const isWorkstreamsAtom = providerTest(isWorkstreamsProvider);
+const offersCompactAtom = providerTest(({ slashCommands }) =>
+  slashCommands.some(({ name }) => name === "compact"),
+);
 
-function useIsWorkstreams(environmentId: EnvironmentId | null, instanceId: string | undefined) {
+function useProviderTest(
+  test: ReturnType<typeof providerTest>,
+  environmentId: EnvironmentId | null,
+  instanceId: string | undefined,
+) {
   return useAtomValue(
     environmentId === null || instanceId === undefined
-      ? NOT_WORKSTREAMS_ATOM
-      : isWorkstreamsAtom(JSON.stringify([environmentId, instanceId])),
+      ? FALSE_ATOM
+      : test(JSON.stringify([environmentId, instanceId])),
   );
 }
 
@@ -89,12 +98,16 @@ export interface Workstream {
   readonly taskList: TaskListPlan | null;
   readonly docsRoot: string | null;
   readonly attention: WorkstreamStatus["attention"];
+  readonly canCompact: boolean;
+  /** The current name of an agent T3 shows as `title`, or null to keep that title. */
+  readonly nameOf: (childThreadId: ThreadId, title: string) => string | null;
 }
 
 function useWorkstreamStatus(ref: ScopedThreadRef | null) {
   const environmentId = ref?.environmentId ?? null;
   const candidate = useThreadStructureValue(ref, selectWorkstreamThread);
-  const thread = useIsWorkstreams(environmentId, candidate?.instanceId) ? candidate : null;
+  const isWorkstreams = useProviderTest(isWorkstreamsAtom, environmentId, candidate?.instanceId);
+  const thread = isWorkstreams ? candidate : null;
   const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
   const status = useAtomValue(
     environmentId === null || thread === null || thread.sessionId === null || !canReadFiles
@@ -116,6 +129,9 @@ function useWorkstreamStatus(ref: ScopedThreadRef | null) {
 /** What a Droid Workstreams thread shows in its details card; null for any other thread. */
 export function useWorkstream(ref: ScopedThreadRef | null): Workstream | null {
   const { thread, status } = useWorkstreamStatus(ref);
+  const environmentId = ref?.environmentId ?? null;
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const offersCompact = useProviderTest(offersCompactAtom, environmentId, thread?.instanceId);
   if (thread === null) return null;
   return {
     thread,
@@ -123,6 +139,8 @@ export function useWorkstream(ref: ScopedThreadRef | null): Workstream | null {
     taskList: workstreamTaskList(thread, status),
     docsRoot: status?.docsRoot ?? null,
     attention: status?.attention ?? [],
+    canCompact: canOperate && offersCompact,
+    nameOf: (childThreadId, title) => currentAgentName(thread, status, childThreadId, title),
   };
 }
 
@@ -144,7 +162,11 @@ export function useAgentThreadName(
   thread: Pick<OrchestrationV2ThreadShell, "id" | "title" | "lineage" | "modelSelection"> | null,
 ): string | null {
   // Asked first, so no other provider's parent thread gets loaded for this.
-  const isWorkstreams = useIsWorkstreams(environmentId, thread?.modelSelection.instanceId);
+  const isWorkstreams = useProviderTest(
+    isWorkstreamsAtom,
+    environmentId,
+    thread?.modelSelection.instanceId,
+  );
   const parentThreadId =
     thread?.lineage.relationshipToParent === "subagent" ? thread.lineage.parentThreadId : null;
   return useAgentName(
