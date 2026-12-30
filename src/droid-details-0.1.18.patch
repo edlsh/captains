@@ -1,0 +1,237 @@
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index 783ba932..92f31537 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -416,6 +416,8 @@ import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
+ import { selectPiAsks } from "./captains/pi/askUser.logic";
+ import { selectPiTodo } from "./captains/pi/pi.logic";
+ import { usePiTaskList } from "./captains/pi/usePiTaskList";
++import { useWorkstream } from "./captains/droid/useWorkstream";
++import { nameApprovals } from "./captains/droid/workstream.logic";
+ import { NoActiveThreadState } from "./NoActiveThreadState";
+ import {
+   offersWorkspaceModes,
+@@ -713,6 +715,7 @@ export default function ChatView(props: ChatViewProps) {
+     useThreadStructureValue(embedded ? null : routeThreadDetailRef, selectPiTodo),
+   );
+   const piAsks = useThreadStructureValue(routeThreadDetailRef, selectPiAsks);
++  const workstream = useWorkstream(environmentId, routeThreadDetailRef);
+   // Only the shell-less fallback needs these; with a shell, the shell carries them.
+   const fallbackDetailRef = serverThreadShell === null ? routeThreadDetailRef : null;
+   const fallbackUpdatedAt = useThreadUpdatedAt(fallbackDetailRef);
+@@ -4194,7 +4197,9 @@ export default function ChatView(props: ChatViewProps) {
+     projectId: detailsProjectId,
+     worktreePath: detailsWorktreePath,
+   } = activeThread;
+-  const detailsTaskList = embedded ? null : (findLatestTaskList(serverProjection) ?? piTaskList);
++  const detailsTaskList = embedded
++    ? null
++    : (workstream?.taskList ?? findLatestTaskList(serverProjection) ?? piTaskList);
+ 
+   const content = (
+     <div
+@@ -4326,7 +4331,7 @@ export default function ChatView(props: ChatViewProps) {
+               <ThreadWorkspaceMutationIdProvider workspace={threadWorkspace}>
+                 <ThreadTimeline
+                   turnNavigationRef={turnNavigationRef}
+-                  pendingApprovals={pendingApprovals}
++                  pendingApprovals={nameApprovals(pendingApprovals, workstream)}
+                   heldApprovalRequestIds={heldApprovalRequestIds}
+                   respondingRequestIds={respondingRequestIds}
+                   onRespondToApproval={onRespondToApprovalStable}
+@@ -4903,6 +4908,7 @@ export default function ChatView(props: ChatViewProps) {
+                     contextWindow: activeContextWindow,
+                   }}
+                   taskList={detailsTaskList}
++                  workstream={workstream}
+                 />
+ 
+                 <PullRequestThreadDialogHost
+diff --git a/apps/web/src/components/chat/ProviderInstanceIcon.tsx b/apps/web/src/components/chat/ProviderInstanceIcon.tsx
+index ee5f98fc..c0ce9ad8 100644
+--- a/apps/web/src/components/chat/ProviderInstanceIcon.tsx
++++ b/apps/web/src/components/chat/ProviderInstanceIcon.tsx
+@@ -22,8 +22,8 @@ import {
+ import { cn } from "~/lib/utils";
+ import { providerClients } from "../settings/providerDriverMeta";
+ import { ProviderPackageIcon } from "./ProviderPackageIcon";
++import { DroidAgentIcon } from "../captains/droid/DroidAgentIcon";
+ import {
+-  AcpRegistryAgentIcon,
+   officialAcpRegistryIconUrlForAgentId,
+   resolveOfficialAcpRegistryIconUrl,
+ } from "../settings/AcpRegistryIcon";
+@@ -185,7 +185,8 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
+       data-provider-accent-color={accentColor}
+     >
+       {isAcpRegistry ? (
+-        <AcpRegistryAgentIcon
++        <DroidAgentIcon
++          name={props.displayName}
+           className={cn("size-5 rounded-none bg-transparent", iconClassName)}
+           fallbackClassName="size-full"
+           icon={acpRegistryIconUrl}
+diff --git a/apps/web/src/components/chat/ThreadDetailsPanel.tsx b/apps/web/src/components/chat/ThreadDetailsPanel.tsx
+index 9905562a..20ab9717 100644
+--- a/apps/web/src/components/chat/ThreadDetailsPanel.tsx
++++ b/apps/web/src/components/chat/ThreadDetailsPanel.tsx
+@@ -36,6 +36,14 @@ import {
+   type ThreadDetailsBlockId,
+ } from "./threadDetailsItems";
+ import { ThreadDetailsBlocks } from "./ThreadDetailsBlocks";
++import type { Workstream } from "../captains/droid/useWorkstream";
++import {
++  WorkstreamAgents,
++  WorkstreamCost,
++  WorkstreamDocuments,
++  WorkstreamSummary,
++} from "../captains/droid/WorkstreamDetails";
++import { agentsHeading } from "../captains/droid/workstream.logic";
+ import { useAtomValue } from "@effect/atom-react";
+ import * as Atom from "effect/reactivity/Atom";
+ import { useClientSettings } from "../../hooks/useSettings";
+@@ -100,6 +108,7 @@ interface ThreadDetailsPanelProps extends Pick<
+   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
+   usage: ThreadDetailsUsageInput;
+   taskList: TaskListPlan | null;
++  workstream?: Workstream | null;
+ }
+ 
+ const scratchWorkspaceRootAtomFamily = Atom.family((environmentId: EnvironmentId) =>
+@@ -118,6 +127,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
+     props.activeProjectScripts && visible.scripts ? props.gitCwd : null,
+   );
+   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
++  const workstream = props.workstream ?? null;
+   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
+   const scratchWorkspaceRoot = useAtomValue(scratchWorkspaceRootAtomFamily(props.environmentId));
+   const tracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
+@@ -332,12 +342,29 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
+             ) : null,
+           relationships:
+             density === "full" && !props.draftId && (visible.lineage || visible.sideChats) ? (
+-              <ThreadRelationshipsPanel
+-                environmentId={props.environmentId}
+-                threadId={props.threadId}
+-                showLineage={visible.lineage}
+-                showSideChats={visible.sideChats}
+-              />
++              <>
++                <ThreadRelationshipsPanel
++                  environmentId={props.environmentId}
++                  threadId={props.threadId}
++                  showLineage={visible.lineage}
++                  showSideChats={visible.sideChats}
++                  agents={
++                    workstream && workstream.agents.length > 0
++                      ? {
++                          title: agentsHeading(workstream.agents),
++                          rows: (
++                            <WorkstreamAgents workstream={workstream} threadRef={activeThreadRef} />
++                          ),
++                        }
++                      : undefined
++                  }
++                />
++                {workstream && visible.lineage ? (
++                  <WorkstreamDocuments workstream={workstream} threadRef={activeThreadRef} />
++                ) : null}
++              </>
++            ) : workstream && visible.lineage ? (
++              <WorkstreamSummary workstream={workstream} />
+             ) : null,
+           tasks:
+             visible.tasks && props.taskList ? (
+@@ -352,7 +379,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
+           ) : null,
+           context:
+             visible.context && props.usage.contextWindow ? (
+-              <ThreadDetailsContext usage={props.usage.contextWindow} />
++              <ThreadDetailsContext usage={props.usage.contextWindow}>
++                {workstream ? <WorkstreamCost cost={props.usage.contextWindow.cost} /> : null}
++              </ThreadDetailsContext>
+             ) : null,
+           machineLoad: visible.machineLoad ? (
+             <ThreadDetailsMachineLoad environmentId={props.environmentId} />
+diff --git a/apps/web/src/components/chat/ThreadDetailsUsage.tsx b/apps/web/src/components/chat/ThreadDetailsUsage.tsx
+index 510a3b98..1d702db5 100644
+--- a/apps/web/src/components/chat/ThreadDetailsUsage.tsx
++++ b/apps/web/src/components/chat/ThreadDetailsUsage.tsx
+@@ -346,7 +346,13 @@ function UsageAccessRow({
+ }
+ 
+ /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
+-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
++export function ThreadDetailsContext({
++  usage,
++  children,
++}: {
++  readonly usage: ContextWindowSnapshot;
++  readonly children?: ReactNode;
++}) {
+   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
+   const used =
+     maxTokens !== null && usage.usedPercentage !== null
+@@ -437,6 +443,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
+             </>
+           }
+         />
++        {children}
+       </div>
+     </ThreadDetailsSection>
+   );
+diff --git a/apps/web/src/components/chat/ThreadRelationshipsControl.tsx b/apps/web/src/components/chat/ThreadRelationshipsControl.tsx
+index 02e7fca9..f6a84e9f 100644
+--- a/apps/web/src/components/chat/ThreadRelationshipsControl.tsx
++++ b/apps/web/src/components/chat/ThreadRelationshipsControl.tsx
+@@ -549,6 +549,8 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
+   readonly threadId: ThreadId;
+   readonly showLineage: boolean;
+   readonly showSideChats: boolean;
++  /** Replaces the rows of the agents this thread started. */
++  readonly agents?: { readonly title: string; readonly rows: ReactNode } | undefined;
+ }) {
+   const gt = useGT();
+   const m = useMessages();
+@@ -1217,9 +1219,10 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
+         <ThreadDetailsSection
+           headingId="thread-details-lineage-heading"
+           title={
+-            runningCount > 0
++            props.agents?.title ??
++            (runningCount > 0
+               ? gt`Lineage · ${{ runningCount }} running`
+-              : gt({ context: "thread details section: parent and child agents" })`Lineage`
++              : gt({ context: "thread details section: parent and child agents" })`Lineage`)
+           }
+           // A lone "Previous agents" row names itself; the heading returns for status or actions.
+           showHeading={
+@@ -1291,7 +1294,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
+               />
+             </ThreadLineageRowList>
+           )}
+-          {groups.map((group) => (
++          {(props.agents ? groups.filter(({ id }) => id === "related") : groups).map((group) => (
+             <ThreadLineageGroup
+               key={`${threadScopeKey}:${group.id}`}
+               {...group}
+@@ -1321,6 +1324,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
+               }
+             </ThreadLineageGroup>
+           ))}
++          {props.agents?.rows}
+         </ThreadDetailsSection>
+       ) : null}
+       {sideChatsVisible ? (
+diff --git a/apps/web/src/components/chat/TimelinePendingApprovalRow.tsx b/apps/web/src/components/chat/TimelinePendingApprovalRow.tsx
+index c19e7d46..731cc172 100644
+--- a/apps/web/src/components/chat/TimelinePendingApprovalRow.tsx
++++ b/apps/web/src/components/chat/TimelinePendingApprovalRow.tsx
+@@ -45,6 +45,7 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
+       role="group"
+       aria-label={m(label)}
+       data-v2-item-type="approval_request"
++      data-approval-request={approval.requestId}
+       className="my-1.5 flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card p-3 text-xs"
+     >
+       <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1">
