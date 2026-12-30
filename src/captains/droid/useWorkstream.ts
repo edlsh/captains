@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
 import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectReadFileResult } from "@t3tools/contracts/project";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Equal from "effect/Equal";
@@ -10,12 +12,13 @@ import * as Atom from "effect/reactivity/Atom";
 import { connectionAtomRuntime } from "../../../connection/runtime";
 import type { TaskListPlan } from "../../../session-logic";
 import { useThreadStructureValue } from "../../../state/entities";
-import { useEnvironmentProvidersIgnoringCheckedAt } from "../../../state/environments";
 import { useEnvironmentQueryData } from "../../../state/query";
+import { providersIgnoringCheckedAtAtom } from "../../../state/server";
 import { useEnvironmentScope } from "../../../state/session";
-import type { EnvironmentId, ScopedThreadRef } from "../contracts";
+import type { EnvironmentId, ScopedThreadRef, ThreadId } from "../contracts";
+import { isWorkstreamsProvider } from "./rows.logic";
 import {
-  isWorkstreamsProvider,
+  currentAgentName,
   parseStatus,
   selectWorkstreamThread,
   workstreamAgents,
@@ -46,6 +49,24 @@ const documentList = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, 
 });
 
 const NO_STATUS_ATOM = Atom.make(null);
+const NOT_WORKSTREAMS_ATOM = Atom.make(false);
+
+/** Whether a provider instance is the bridge. */
+const isWorkstreamsAtom = Atom.family((key: string) => {
+  const [environmentId, instanceId] = JSON.parse(key) as [EnvironmentId, string];
+  return Atom.map(providersIgnoringCheckedAtAtom(environmentId), (providers) =>
+    isWorkstreamsProvider(providers.find((provider) => provider.instanceId === instanceId)),
+  );
+});
+
+function useIsWorkstreams(environmentId: EnvironmentId | null, instanceId: string | undefined) {
+  return useAtomValue(
+    environmentId === null || instanceId === undefined
+      ? NOT_WORKSTREAMS_ATOM
+      : isWorkstreamsAtom(JSON.stringify([environmentId, instanceId])),
+  );
+}
+
 const statusAtoms = new WeakMap<object, Atom.Atom<WorkstreamStatus | null>>();
 
 /** The parsed file by value, so reading an unchanged file again renders nothing. */
@@ -70,19 +91,13 @@ export interface Workstream {
   readonly attention: WorkstreamStatus["attention"];
 }
 
-/** What a Droid Workstreams thread shows in its details card; null for any other thread. */
-export function useWorkstream(
-  environmentId: EnvironmentId,
-  ref: ScopedThreadRef | null,
-): Workstream | null {
+function useWorkstreamStatus(ref: ScopedThreadRef | null) {
+  const environmentId = ref?.environmentId ?? null;
   const candidate = useThreadStructureValue(ref, selectWorkstreamThread);
-  const provider = useEnvironmentProvidersIgnoringCheckedAt()
-    .get(environmentId)
-    ?.find(({ instanceId }) => instanceId === candidate?.instanceId);
-  const thread = isWorkstreamsProvider(provider) ? candidate : null;
+  const thread = useIsWorkstreams(environmentId, candidate?.instanceId) ? candidate : null;
   const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
   const status = useAtomValue(
-    thread === null || thread.sessionId === null || !canReadFiles
+    environmentId === null || thread === null || thread.sessionId === null || !canReadFiles
       ? NO_STATUS_ATOM
       : statusAtom(
           (thread.live ? liveStatusFile : lastStatusFile)({
@@ -95,6 +110,12 @@ export function useWorkstream(
           }),
         ),
   );
+  return { thread, status };
+}
+
+/** What a Droid Workstreams thread shows in its details card; null for any other thread. */
+export function useWorkstream(ref: ScopedThreadRef | null): Workstream | null {
+  const { thread, status } = useWorkstreamStatus(ref);
   if (thread === null) return null;
   return {
     thread,
@@ -103,6 +124,36 @@ export function useWorkstream(
     docsRoot: status?.docsRoot ?? null,
     attention: status?.attention ?? [],
   };
+}
+
+/** The current name of an agent T3 shows as `title`, or null to keep that title. */
+export function useAgentName(
+  parentRef: ScopedThreadRef | null,
+  childThreadId: ThreadId | null,
+  title: string | null,
+): string | null {
+  const { thread, status } = useWorkstreamStatus(parentRef);
+  return thread === null || childThreadId === null || title === null
+    ? null
+    : currentAgentName(thread, status, childThreadId, title);
+}
+
+/** The current name for the heading of an open agent thread, or null to keep its own title. */
+export function useAgentThreadName(
+  environmentId: EnvironmentId | null,
+  thread: Pick<OrchestrationV2ThreadShell, "id" | "title" | "lineage" | "modelSelection"> | null,
+): string | null {
+  // Asked first, so no other provider's parent thread gets loaded for this.
+  const isWorkstreams = useIsWorkstreams(environmentId, thread?.modelSelection.instanceId);
+  const parentThreadId =
+    thread?.lineage.relationshipToParent === "subagent" ? thread.lineage.parentThreadId : null;
+  return useAgentName(
+    environmentId !== null && isWorkstreams && parentThreadId !== null
+      ? scopeThreadRef(environmentId, parentThreadId)
+      : null,
+    thread?.id ?? null,
+    thread?.title ?? null,
+  );
 }
 
 export function useWorkstreamDocuments(

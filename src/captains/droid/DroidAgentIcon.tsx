@@ -7,7 +7,7 @@ import {
   AcpRegistryAgentIcon,
   officialAcpRegistryIconUrlForAgentId,
 } from "../../settings/AcpRegistryIcon";
-import { isWorkstreamsProvider } from "./workstream.logic";
+import { isWorkstreamsProvider } from "./rows.logic";
 
 type Props = ComponentProps<typeof AcpRegistryAgentIcon> & { readonly name: string };
 

@@ -4,8 +4,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   agentsHeading,
+  currentAgentName,
   formatCost,
-  isWorkstreamsProvider,
   nameApprovals,
   parseStatus,
   selectWorkstreamThread,
@@ -73,21 +73,6 @@ const reported = (id: string, extra: Record<string, unknown> = {}) => ({
   title: id,
   state: "working",
   ...extra,
-});
-
-describe("isWorkstreamsProvider", () => {
-  const provider = (driver: string, ids: string[]) =>
-    ({
-      driver,
-      models: [{ capabilities: { optionDescriptors: ids.map((id) => ({ id })) } }],
-    }) as unknown as Parameters<typeof isWorkstreamsProvider>[0];
-
-  it("knows the bridge by its options and leaves other ACP agents alone", () => {
-    expect(isWorkstreamsProvider(provider("acpRegistry", ["agent_model", "autonomy"]))).toBe(true);
-    expect(isWorkstreamsProvider(provider("acpRegistry", ["autonomy"]))).toBe(false);
-    expect(isWorkstreamsProvider(provider("codex", ["agent_model", "autonomy"]))).toBe(false);
-    expect(isWorkstreamsProvider(undefined)).toBe(false);
-  });
 });
 
 describe("selectWorkstreamThread", () => {
@@ -370,5 +355,49 @@ describe("formatCost", () => {
       value: "4,607",
     });
     expect(formatCost({ amount: 1.239, currency: "USD" }, "en-US").value).toBe("1.24 USD");
+  });
+});
+
+describe("currentAgentName", () => {
+  const named = (title: string, records: ReadonlyArray<Record<string, unknown>>) => {
+    const thread = select({ subagents: records.map((record) => subagent("form", record)) });
+    const childThreadId = thread.agents[0]!.childThreadId!;
+    return {
+      renamed: currentAgentName(
+        thread,
+        status({ agents: [reported("form", { title: "Payment form" })] }),
+        childThreadId,
+        title,
+      ),
+      withoutFile: currentAgentName(thread, null, childThreadId, title),
+      unknown: currentAgentName(thread, status(), childThreadId, title),
+    };
+  };
+
+  it("gives the bridge's name for the one an agent started with", () => {
+    expect(named("Agent 2", [{ title: "Agent 2" }]).renamed).toBe("Payment form");
+  });
+
+  it("keeps T3's name without a status file or when the file leaves the agent out", () => {
+    const { withoutFile, unknown } = named("Agent 2", [{ title: "Agent 2" }]);
+    expect([withoutFile, unknown]).toEqual([null, null]);
+  });
+
+  it("keeps a name the user gave the agent's thread in T3", () => {
+    expect(named("My form", [{ title: "Agent 2" }]).renamed).toBeNull();
+  });
+
+  it("knows a long first name that T3 cut", () => {
+    const title = "Rewrite the payment form so that the card number comes before the name on it";
+    expect(named(`${title.slice(0, 69)}...`, [{ title }]).renamed).toBe("Payment form");
+  });
+
+  it("knows the first name after a message made a second record with the new one", () => {
+    const records = [
+      { id: "first", title: "Agent 2", status: "completed" },
+      { id: "second", title: "Card form", startedAt: at(5) },
+    ];
+    expect(named("Agent 2", records).renamed).toBe("Payment form");
+    expect(named("Card form", records).renamed).toBe("Payment form");
   });
 });

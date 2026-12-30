@@ -1,26 +1,12 @@
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
+import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import { selectLatestSubagentsByChildThread } from "@t3tools/client-runtime/state/thread-relationships";
 import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
-import type { ServerProvider } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
 
 import type { TaskListPlan } from "../../../session-logic";
 import { NodeId, PlanId, type RuntimeRequestId, type ThreadId } from "../contracts";
 import { isRecord } from "../pi/pi.logic";
-
-/**
- * T3 passes on no agent name for a local command, and the user can call the provider anything, so
- * the bridge is known by the options only it offers.
- */
-export function isWorkstreamsProvider(
-  provider: Pick<ServerProvider, "driver" | "models"> | undefined,
-): boolean {
-  if (provider?.driver !== "acpRegistry") return false;
-  return provider.models.some((model) => {
-    const ids = new Set(model.capabilities?.optionDescriptors?.map((option) => option.id));
-    return ids.has("agent_model") && ids.has("autonomy");
-  });
-}
 
 // What T3 itself knows
 
@@ -28,6 +14,8 @@ export interface ThreadAgent {
   readonly id: string;
   readonly childThreadId: ThreadId | null;
   readonly title: string | null;
+  /** Every name T3 recorded for it, the first of which its thread keeps. */
+  readonly recordedTitles: ReadonlyArray<string>;
   readonly status: ThreadStructure["subagents"][number]["status"];
   /** When T3 ended it, in milliseconds. Null while it runs. */
   readonly endedAt: number | null;
@@ -84,12 +72,11 @@ export function selectWorkstreamThread(structure: ThreadStructure | null): Works
   const session = structure.providerSessions.find(
     (candidate) => candidate.id === conversation.providerSessionId,
   );
-  // An agent that is messaged again gets a second record.
-  const agents = selectLatestSubagentsByChildThread(
-    structure.subagents.filter(
-      (agent) => agent.origin === "provider_native" && agent.providerInstanceId === instanceId,
-    ),
+  const records = structure.subagents.filter(
+    (agent) => agent.origin === "provider_native" && agent.providerInstanceId === instanceId,
   );
+  // An agent that is messaged again gets a second record.
+  const agents = selectLatestSubagentsByChildThread(records);
   return {
     instanceId,
     threadId: thread.id,
@@ -107,6 +94,9 @@ export function selectWorkstreamThread(structure: ThreadStructure | null): Works
       id: nativeIdOf(agent.providerThreadId) ?? agent.id,
       childThreadId: agent.childThreadId,
       title: agent.title,
+      recordedTitles: records.flatMap(({ childThreadId, title }) =>
+        childThreadId === agent.childThreadId && title !== null ? title : [],
+      ),
       status: agent.status,
       endedAt: agent.completedAt === null ? null : DateTime.toEpochMillis(agent.completedAt),
       result: agent.result,
@@ -277,6 +267,27 @@ function findRequest(
         ? waiting.toolCallId !== null && request.toolCallId === waiting.toolCallId
         : request.questions.some((question) => waiting.questions.includes(question.trim()))),
   );
+}
+
+/** T3 cuts a long name when it makes the agent's thread. */
+function isRecordedTitle(title: string, recorded: string): boolean {
+  const [shown, full] = [title, recorded].map((value) => formatSubagentDisplayTitle(value.trim()));
+  return shown === full || (shown!.endsWith("...") && full!.startsWith(shown!.slice(0, -3)));
+}
+
+/**
+ * The bridge's name for an agent that T3 shows as `title`. T3 keeps the name an agent started with,
+ * so this differs after a rename. Null when there is none, or when the user named the thread in T3.
+ */
+export function currentAgentName(
+  thread: WorkstreamThread,
+  status: WorkstreamStatus | null,
+  childThreadId: ThreadId,
+  title: string,
+): string | null {
+  const agent = thread.agents.find((candidate) => candidate.childThreadId === childThreadId);
+  if (!agent?.recordedTitles.some((recorded) => isRecordedTitle(title, recorded))) return null;
+  return status?.agents.find(({ id }) => id === agent.id)?.title ?? null;
 }
 
 export function workstreamAgents(
