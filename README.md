@@ -2,7 +2,7 @@
 
 Permanent agents that live at the top of your T3 Code sidebar. Each one has a job, a face, and its own crew of threads.
 
-This fork of [SoulSniper-V2/captains](https://github.com/SoulSniper-V2/captains) adds [Pi tool views](#pi-scripts-tasks-and-questions) and optional [CodexBar subscription limits](#show-codexbar-limits-on-macos).
+This fork of [SoulSniper-V2/captains](https://github.com/SoulSniper-V2/captains) adds [Pi tool views](#pi-scripts-tasks-and-questions), [Droid Workstreams rows and details](#droid-workstreams-rows) and optional [CodexBar subscription limits](#show-codexbar-limits-on-macos).
 
 ![T3 Code with six pixel captains at the top of the sidebar and a dithered planet behind the composer](media/window.webp)
 
@@ -115,6 +115,22 @@ Pi's todo list shows in the thread details card, and model calls show inside scr
 In [Droid Workstreams](https://github.com/edlsh/t3-droid-workstreams) threads, a worker's tool calls look like Claude's and Codex's. Edits open as diffs, commands show their output and exit code, reads show the file, and searches list their matches. A script is one row that opens to its code, its calls and its output. Older threads get this too.
 
 This needs T3 Code 0.1.18. Without Captains, T3 Code shows the same calls as plain text rows. Workers' thinking isn't shown either way, because T3 Code's server doesn't pass it on. Shared guest pages and threads on a linked computer keep the plain rows.
+
+## Droid Workstreams details
+
+In threads run by the [Droid Workstreams bridge](https://github.com/edlsh/t3-droid-workstreams), the thread details card shows the whole workstream:
+
+- **Agents.** Each agent's current name, model and state. One that waits for you comes first, and **Answer** or **Review** takes you to its question or approval.
+- **Stop.** The square stops one agent by sending `/stop` to the thread. T3 Code sends commands only between turns, so mid-turn it waits until the orchestrator is done.
+- **Documents.** The workstream's shared files, with the ones an agent asked you to review on top.
+- **Compact.** Next to **Context**, this summarizes the orchestrator's conversation to free up context. Mid-turn it also waits until the orchestrator is done, and the card says so.
+- **Tasks, context and credits.** These follow **Agent tasks** and **Context window** in **Settings → Appearance → Thread details**, which are off by default. Without **Context window** there is no **Compact** button either, but you can still send `/compact`.
+
+The timeline, the agents panel, the line above the composer and an open agent's heading show an agent's new name after a rename. If you rename the agent's thread in T3 Code yourself, your name stays.
+
+When you pick **Plan** under **Autonomy**, the composer shows **Plan** next to the model. Without a default model in T3 Code's settings, new threads start with your last pick, so the label also tells you when a new thread starts in Plan.
+
+Approvals name the agent that asks, and the provider gets the Droid icon. Names, models, waiting agents and documents come from a small status file the bridge writes on the machine it runs on. With an older bridge, the card shows what T3 Code knows by itself.
 
 ## The dithered planet
 
