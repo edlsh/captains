@@ -13,7 +13,7 @@ import {
   ThreadId,
 } from "./contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
-import { beforeEach, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { create } from "zustand";
 
 import { act, render } from "../../../test/render";
@@ -22,11 +22,12 @@ import { __setClientSettingsForTests, getClientSettings } from "../../hooks/useS
 import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
 import * as entities from "../../state/entities";
 import { useConnectedEnvironmentIds, useEnvironmentIdentities } from "../../state/environments";
-import { useEnvironmentScope } from "../../state/session";
+import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { makeThreadFixture } from "../../test-fixtures";
 import type { Project } from "../../types";
 import Sidebar, { sidebarProviderEntriesAtom } from "../Sidebar";
 import { SidebarProvider } from "../ui/sidebar";
+import { isGlassLayout } from "./glassLayout";
 
 vi.mock("../../state/entities", { spy: true });
 vi.mock("../../state/environments", { spy: true });
@@ -111,6 +112,7 @@ beforeEach(() => {
   vi.mocked(entities.useProjects).mockReturnValue([scratch]);
   // A row can only be dragged on a connected machine that this app may change.
   vi.mocked(useEnvironmentScope).mockReturnValue(true);
+  vi.mocked(readEnvironmentScope).mockReturnValue(true);
   vi.mocked(useConnectedEnvironmentIds).mockReturnValue([environmentId]);
   vi.mocked(entities.useServerConfigs).mockReturnValue(
     new Map([
@@ -184,64 +186,75 @@ async function openSidebar(
     },
   };
 }
+/** The glass sidebar starts on one-line rows, which leave out what these tests look for. */
+const useFullRows = () =>
+  localStorage.setItem("t3code:captains:glass-rows:v1", JSON.stringify("full"));
 const boxOf = (element: Element) => element.getBoundingClientRect();
 const slideOf = (element: Element) =>
   element
     .getAnimations()
     .map((animation) => (animation.effect as KeyframeEffect).getKeyframes()[0]!.transform);
 
-it("keeps Chats under the captains, and rests Working on Settled at the bottom", async () => {
-  await using sidebar = await openSidebar([
-    chat(0),
-    chat(1, { hasPendingUserInput: true }),
-    chat(2, working),
-    chat(3, settled),
-  ]);
-  const shelves = () =>
-    [sidebar.working, sidebar.settled].map((button) => boxOf(button.element()).top);
-  const [workingTop, settledTop] = shelves();
-  expect(boxOf(sidebar.viewport).bottom - boxOf(sidebar.settled.element()).bottom).toBeLessThan(16);
-  expect(settledTop! - boxOf(sidebar.row(2)).bottom).toBeLessThan(8);
-  expect(boxOf(sidebar.row(0)).top - boxOf(sidebar.chats.element()).bottom).toBeLessThan(8);
-  expect(workingTop! - boxOf(sidebar.row(1)).bottom).toBeGreaterThan(100);
+it.skipIf(isGlassLayout)(
+  "keeps Chats under the captains, and rests Working on Settled at the bottom",
+  async () => {
+    await using sidebar = await openSidebar([
+      chat(0),
+      chat(1, { hasPendingUserInput: true }),
+      chat(2, working),
+      chat(3, settled),
+    ]);
+    const shelves = () =>
+      [sidebar.working, sidebar.settled].map((button) => boxOf(button.element()).top);
+    const [workingTop, settledTop] = shelves();
+    expect(boxOf(sidebar.viewport).bottom - boxOf(sidebar.settled.element()).bottom).toBeLessThan(
+      16,
+    );
+    expect(settledTop! - boxOf(sidebar.row(2)).bottom).toBeLessThan(8);
+    expect(boxOf(sidebar.row(0)).top - boxOf(sidebar.chats.element()).bottom).toBeLessThan(8);
+    expect(workingTop! - boxOf(sidebar.row(1)).bottom).toBeGreaterThan(100);
 
-  await sidebar.chats.click();
+    await sidebar.chats.click();
 
-  await expect.poll(() => sidebar.row(0)).toBeNull();
-  expect(shelves()).toEqual([workingTop, settledTop]);
-  await expect.element(sidebar.chats.getByRole("img", { name: "Needs you" })).toBeVisible();
+    await expect.poll(() => sidebar.row(0)).toBeNull();
+    expect(shelves()).toEqual([workingTop, settledTop]);
+    await expect.element(sidebar.chats.getByRole("img", { name: "Needs you" })).toBeVisible();
 
-  await sidebar.chats.click();
-  await expect.poll(() => sidebar.row(0)).not.toBeNull();
-});
+    await sidebar.chats.click();
+    await expect.poll(() => sidebar.row(0)).not.toBeNull();
+  },
+);
 
-it("holds the bottom shelves still while the lists above them change size", async () => {
-  const start = [
-    chat(0),
-    chat(1),
-    chat(2, inGrowth),
-    chat(3, inGrowth),
-    chat(4, working),
-    // From 0.1.18, an empty Settled is plain text.
-    chat(5, settled),
-  ];
-  await using sidebar = await openSidebar(start);
-  const settledRow = sidebar.settled.element().closest("li")!;
-  const settledTop = boxOf(settledRow).top;
+it.skipIf(isGlassLayout)(
+  "holds the bottom shelves still while the lists above them change size",
+  async () => {
+    const start = [
+      chat(0),
+      chat(1),
+      chat(2, inGrowth),
+      chat(3, inGrowth),
+      chat(4, working),
+      // From 0.1.18, an empty Settled is plain text.
+      chat(5, settled),
+    ];
+    await using sidebar = await openSidebar(start);
+    const settledRow = sidebar.settled.element().closest("li")!;
+    const settledTop = boxOf(settledRow).top;
 
-  // The section loses a row in the same update that gives Working one.
-  const started = start.with(3, chat(3, { ...inGrowth, ...working }));
-  await act(() => useThreads.setState({ threads: started }));
-  expect(slideOf(settledRow)).toEqual([]);
-  expect(slideOf(sidebar.row(0))).toEqual([]);
+    // The section loses a row in the same update that gives Working one.
+    const started = start.with(3, chat(3, { ...inGrowth, ...working }));
+    await act(() => useThreads.setState({ threads: started }));
+    expect(slideOf(settledRow)).toEqual([]);
+    expect(slideOf(sidebar.row(0))).toEqual([]);
 
-  // Closing a section changes no row in the list, so nothing tells it that the room above grew.
-  await sidebar.section.click();
-  await expect.poll(() => sidebar.row(2)).toBeNull();
-  await act(() => useThreads.setState({ threads: started.with(1, chat(1, settled)) }));
-  expect(slideOf(settledRow)).toEqual([]);
-  expect(boxOf(settledRow).top).toBe(settledTop);
-});
+    // Closing a section changes no row in the list, so nothing tells it that the room above grew.
+    await sidebar.section.click();
+    await expect.poll(() => sidebar.row(2)).toBeNull();
+    await act(() => useThreads.setState({ threads: started.with(1, chat(1, settled)) }));
+    expect(slideOf(settledRow)).toEqual([]);
+    expect(boxOf(settledRow).top).toBe(settledTop);
+  },
+);
 
 it("takes a working thread out of its section only over Chats", async () => {
   await using sidebar = await openSidebar([chat(0), chat(1, { ...inGrowth, ...working })]);
@@ -263,25 +276,27 @@ it("takes a working thread out of its section only over Chats", async () => {
 
   await act(() =>
     row
-      .querySelector("[data-testid=sidebar-row-card]")!
+      .querySelector("[data-testid^=sidebar-row-]")!
       .dispatchEvent(at("pointerdown", left + 40, top + 8)),
   );
   await moveTo(top + 20);
   await moveTo(top + 24);
-  expect(hint()).toBeNull();
-  const { bottom } = boxOf(sidebar.row(0));
-  await moveTo(bottom + 20);
+  expect(hint() ?? "").not.toContain("Back to Chats");
+  // The glass list ends right under its last row.
+  const chatsAt = boxOf(sidebar.row(0)).bottom + (isGlassLayout ? -8 : 20);
+  await moveTo(chatsAt);
   await expect.poll(hint).toContain("Back to Chats");
   await act(() =>
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
   );
-  await act(() => document.dispatchEvent(at("pointercancel", left + 40, bottom + 20)));
+  await act(() => document.dispatchEvent(at("pointercancel", left + 40, chatsAt)));
 });
 
 it.each([
   { line: "the title's line", top: ["title", "projectName"], middle: [], shown: false },
   { line: "its own line", top: ["projectName"], middle: ["title"], shown: true },
 ])('shows "No project" on $line: $shown', async ({ top, middle, shown }) => {
+  useFullRows();
   await using sidebar = await openSidebar([chat(0)], {
     sidebarRowLayout: { top, middle, bottom: [], hidden: [] },
   });
@@ -290,6 +305,7 @@ it.each([
 });
 
 it("shows each row's agent only while the rows on screen differ", async () => {
+  useFullRows();
   const handedOff = { providerInstanceHistory: [ProviderInstanceId.make("codex")] };
   const start = [
     chat(0, on("pi")),
@@ -342,16 +358,18 @@ it("names the captains' machines only when they differ, and lines up their times
   await using sidebar = await openSidebar(start);
   const row = (name: string) =>
     sidebar.screen.getByRole("button", { name: new RegExp(`^${name}`) }).element();
-  const timeEnd = (name: string) => boxOf(row(name).querySelector("time, .tabular-nums")!).right;
+  const timeOf = (name: string) => row(name).querySelector("time, .tabular-nums")!;
+  const timeEnd = (name: string) => boxOf(timeOf(name)).right;
   expect(row("Sharky").textContent).not.toContain("Studio");
   expect(row("Otto").textContent).not.toMatch(/Studio|Captain/);
   expect(timeEnd("Sharky")).toBe(timeEnd("Otto"));
 
-  // The crew's button shares the second line, so it must not cover the name or the time.
-  const crew = sidebar.screen.getByRole("button", { name: "2 threads under Sharky" });
-  expect(boxOf(crew.element()).top).toBeGreaterThanOrEqual(
-    boxOf(row("Sharky").querySelector("time, .tabular-nums")!).bottom - 4,
+  // The crew's button must not cover the name or the time.
+  const crew = boxOf(
+    sidebar.screen.getByRole("button", { name: "2 threads under Sharky" }).element(),
   );
+  if (isGlassLayout) expect(crew.left).toBeGreaterThanOrEqual(timeEnd("Sharky"));
+  else expect(crew.top).toBeGreaterThanOrEqual(boxOf(timeOf("Sharky")).bottom - 4);
 
   await act(() =>
     useThreads.setState({
@@ -360,4 +378,77 @@ it("names the captains' machines only when they differ, and lines up their times
   );
   await expect.poll(() => row("Sharky").textContent).toContain("Studio");
   expect(row("Otto").textContent).toContain("Laptop");
+});
+
+describe.runIf(isGlassLayout)("glass sidebar", () => {
+  it("keeps Working pinned at the bottom while the list above scrolls and closes", async () => {
+    const chats = Array.from({ length: 40 }, (_, index) =>
+      chat(0, { id: ThreadId.make(`chat-${index}`), title: `Chat ${index}` }),
+    );
+    const busy = chat(1, { id: ThreadId.make("busy"), title: "Busy", ...working });
+    await using sidebar = await openSidebar([...chats, busy]);
+    const top = () => boxOf(sidebar.working.element()).top;
+    const start = top();
+    expect(sidebar.viewport.scrollHeight).toBeGreaterThan(sidebar.viewport.clientHeight);
+    expect(start).toBeGreaterThan(boxOf(sidebar.viewport).bottom);
+
+    sidebar.viewport.scrollTop = sidebar.viewport.scrollHeight;
+    await expect.poll(() => sidebar.viewport.scrollTop).toBeGreaterThan(0);
+    expect(top()).toBe(start);
+
+    sidebar.viewport.scrollTop = 0;
+    await sidebar.chats.click();
+    await expect.poll(() => sidebar.row(0)).toBeNull();
+    expect(top()).toBe(start);
+  });
+
+  it("keeps the open thread in view when Working grows, unless you scrolled away from it", async () => {
+    const chats = Array.from({ length: 40 }, (_, index) =>
+      chat(1 + Math.sign(index - 20), {
+        id: ThreadId.make(`chat-${index}`),
+        title: `Chat ${index}`,
+      }),
+    );
+    const busy = ["a", "b", "c", "d"].map((name) =>
+      chat(1, { id: ThreadId.make(name), title: name, ...working }),
+    );
+    vi.mocked(useThreadRouteTarget).mockReturnValue({
+      kind: "server",
+      threadRef: scopeThreadRef(environmentId, ThreadId.make("chat-20")),
+    });
+    await using sidebar = await openSidebar(chats);
+    const { viewport } = sidebar;
+    const roomBelow = () => boxOf(viewport).bottom - boxOf(sidebar.row(20)).bottom;
+    await expect.poll(roomBelow).toBeGreaterThanOrEqual(0);
+    const tall = viewport.clientHeight;
+
+    await act(() => useThreads.setState({ threads: [...chats, ...busy] }));
+    await expect.poll(() => viewport.clientHeight).toBeLessThan(tall);
+    await expect.poll(roomBelow).toBeGreaterThanOrEqual(0);
+
+    await act(() => useThreads.setState({ threads: chats }));
+    await expect.poll(() => viewport.clientHeight).toBe(tall);
+    viewport.scrollTop = 0;
+    await act(() => useThreads.setState({ threads: [...chats, ...busy] }));
+    await expect.poll(() => viewport.clientHeight).toBeLessThan(tall);
+    expect(viewport.scrollTop).toBe(0);
+  });
+
+  it("moves a thread that needs you to the tray, and back once it doesn't", async () => {
+    const start = [chat(0), chat(1, inGrowth)];
+    await using sidebar = await openSidebar(start);
+    const tray = sidebar.screen.getByRole("region", { name: "Needs you" });
+    await expect.element(tray).not.toBeInTheDocument();
+
+    const asked = chat(1, { ...inGrowth, hasPendingUserInput: true });
+    await act(() => useThreads.setState({ threads: start.with(1, asked) }));
+    await expect.element(tray).toBeVisible();
+    expect(tray.element().contains(sidebar.row(1))).toBe(true);
+    expect(document.querySelectorAll('[data-thread-item="local:chat-1"]')).toHaveLength(1);
+    await expect.element(sidebar.section).toBeVisible();
+
+    await act(() => useThreads.setState({ threads: start }));
+    await expect.element(tray).not.toBeInTheDocument();
+    expect(sidebar.row(1)).not.toBeNull();
+  });
 });

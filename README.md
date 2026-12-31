@@ -138,6 +138,13 @@ On T3 Code 0.1.18, this frontend starts in a look of its own, called **Native gl
 
 You can pick any other theme there. This frontend remembers its own choice, so the theme you picked for T3 Code's bundled interface is still there when you go back to it. If you used Moonlight with an earlier build, pick it once more.
 
+The sidebar is laid out differently too, in every theme:
+
+- **Needs you.** An amber tray on top collects approvals, questions and failed threads, and says what each one waits for. A failed thread stays there until you settle it or it runs again. The tray is gone when nothing needs you.
+- **Working stays at the bottom left.** It doesn't move when the list above scrolls, and your captains stand on it.
+- **One line per thread:** title, project and time. A title that doesn't fit slides sideways when you point at it. Rest on a row for its branch, agent, model and machine.
+- **Search** opens from the icon at the top. **+** at the bottom makes a captain or a section and opens **Customize sidebar**, where you can go back to full or compact rows.
+
 The panels don't blur anything while you scroll. They show a picture that was blurred beforehand, which costs less to draw. With **Reduce transparency** on, they are solid.
 
 Other versions of T3 Code keep its own look until this one is adapted to them.

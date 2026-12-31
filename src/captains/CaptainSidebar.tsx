@@ -23,7 +23,14 @@ import {
   MessagesSquareIcon,
   PlusIcon,
 } from "lucide-react";
-import { type CSSProperties, Fragment, type MouseEvent, type ReactNode, useState } from "react";
+import {
+  type CSSProperties,
+  Fragment,
+  type MouseEvent,
+  type ReactNode,
+  type RefCallback,
+  useState,
+} from "react";
 import { create } from "zustand";
 
 import { requestConfirmDialog } from "../../confirmDialog";
@@ -46,6 +53,7 @@ import {
   type Captain,
   captainGroup,
   type CaptainLook,
+  type Need,
   openThreads,
   placeBefore,
   type Section,
@@ -70,7 +78,14 @@ import {
   useDropHandler,
   useSidebarDrag,
 } from "./sidebarDrag";
-import { type ArrangedSidebar, type RowStyle, useSidebarOptions } from "./sidebarOptions";
+import { isGlassLayout } from "./glassLayout";
+import {
+  type ArrangedSidebar,
+  captainsStandBelow,
+  pinnedPlaceLabel,
+  type RowStyle,
+  useSidebarOptions,
+} from "./sidebarOptions";
 import { LOOK_COLORS } from "./sprites";
 import { useCaptainActions } from "./useCaptainActions";
 
@@ -88,11 +103,11 @@ type Request =
     };
 
 const useRequest = create<{ request: Request | null }>(() => ({ request: null }));
-const open = (request: Request) => useRequest.setState({ request });
-const newSection = (move: ReadonlyArray<Thread>, captain: Captain | null = null) =>
-  open({ kind: "section", edit: null, move, captain });
+export const openRequest = (request: Request) => useRequest.setState({ request });
+export const newSection = (move: ReadonlyArray<Thread>, captain: Captain | null = null) =>
+  openRequest({ kind: "section", edit: null, move, captain });
 export const openNewSection = (move: ReadonlyArray<Thread>) => newSection(move);
-export const openMakeCaptain = (thread: Thread) => open({ kind: "promote", thread });
+export const openMakeCaptain = (thread: Thread) => openRequest({ kind: "promote", thread });
 
 export function useLastVisited() {
   const local = useUiStateStore((state) => state.threadLastVisitedAtById);
@@ -100,15 +115,15 @@ export function useLastVisited() {
     resolveThreadLastVisitedAt(thread.lastVisitedAt, local[threadKeyOf(thread)]);
 }
 
-const ROW_CLASS =
+export const ROW_CLASS =
   "group/captain-row flex w-full min-w-0 cursor-pointer items-center rounded-lg border border-transparent text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 const ICON_BUTTON_CLASS =
   "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 const TIME_CLASS = "shrink-0 text-sidebar-muted-foreground text-xs tabular-nums";
 /** The captain or section color, set on an element and read by its children. */
 const HUE = "--captain-hue";
-const hue = (color: string) => ({ [HUE]: color }) as CSSProperties;
-const TARGET_CLASS =
+export const hue = (color: string) => ({ [HUE]: color }) as CSSProperties;
+export const TARGET_CLASS =
   "bg-[color-mix(in_srgb,var(--captain-hue)_14%,transparent)] ring-1 ring-[color-mix(in_srgb,var(--captain-hue)_55%,transparent)] ring-inset";
 const OPEN_CLASS =
   "border-[color-mix(in_srgb,var(--captain-hue)_50%,transparent)] bg-[color-mix(in_srgb,var(--captain-hue)_16%,transparent)] hover:bg-[color-mix(in_srgb,var(--captain-hue)_20%,transparent)]";
@@ -172,11 +187,13 @@ function useThreadViews(threads: ReadonlyArray<Thread>, partition: SidebarPartit
   const now = `${useNowMinute()}:00.000Z`;
   // Captains read their own crew's replies. Only a question from the crew reaches the user.
   const crew = new Set(partition.captains.flatMap((captain) => captain.workers.map(threadKeyOf)));
+  const tray = new Set(partition.tray.map(({ thread }) => threadKeyOf(thread)));
   const inbox: Thread[] = [];
   const active: Thread[] = [];
   for (const thread of openThreads(threads, now)) {
     const presence = threadPresence(thread, lastVisited(thread));
-    if (presence === "working") active.push(thread);
+    if (tray.has(threadKeyOf(thread))) inbox.push(thread);
+    else if (presence === "working") active.push(thread);
     else if (presence === "attention" || (presence === "unread" && !crew.has(threadKeyOf(thread))))
       inbox.push(thread);
   }
@@ -202,8 +219,14 @@ export interface CaptainSidebarProps {
   /** Labels such as ⌘3, shown while the user holds the modifier. */
   readonly jumpLabels: ReadonlyMap<string, string> | null;
   readonly projectOf: (thread: Thread) => EnvironmentProject | null;
-  /** Draws T3 Code's own row for a thread. */
-  readonly renderThread: (thread: Thread, style: RowStyle) => ReactNode;
+  /** Draws T3 Code's own row for a thread. The glass layout says where in the sidebar it is. */
+  readonly renderThread: (
+    thread: Thread,
+    style: RowStyle,
+    place?: { readonly need: Need } | { readonly section: "working" },
+  ) => ReactNode;
+  readonly projectNameOf?: (thread: Thread) => string | null;
+  readonly onViewChange?: (view: SidebarView) => void;
   readonly onOpen: (ref: ScopedThreadRef) => void;
   /** Without a project, the new thread goes where the current one is. */
   readonly onNewThread: (project: ScopedProjectRef | null, group?: ThreadGroup) => void;
@@ -219,14 +242,14 @@ export interface CaptainSidebarProps {
   readonly onToggleChats: () => void;
 }
 
-const DropLine = () => (
+export const DropLine = () => (
   <li aria-hidden className="relative z-10 h-0 list-none">
     <span className="absolute inset-x-1.5 -top-px h-0.5 rounded-full bg-primary" />
   </li>
 );
 
 /** A drop place that takes over a header's buttons during a drag, so nothing below it moves. */
-const dropPill = (isTarget: boolean) =>
+export const dropPill = (isTarget: boolean) =>
   cn(
     "flex h-7 items-center gap-1 rounded-md border border-dashed px-2 text-xs",
     isTarget
@@ -234,12 +257,22 @@ const dropPill = (isTarget: boolean) =>
       : "border-sidebar-border text-sidebar-muted-foreground",
   );
 
-const refOf = (thread: Thread) => scopeThreadRef(thread.environmentId, thread.id);
+export const refOf = (thread: Thread) => scopeThreadRef(thread.environmentId, thread.id);
 const lucideOf = (icon: ThreadGroup["icon"]): CaptainLook | undefined =>
   icon?.kind === "lucide" ? { name: icon.name, color: icon.color } : undefined;
 
-/** A view (Inbox, Active work, Calendar), or the captains and sections that sit above Chats. */
-export function CaptainSidebar(props: CaptainSidebarProps) {
+export interface SectionHeading {
+  readonly key: string;
+  readonly name: string;
+  readonly closed: ReactNode;
+  readonly color: string | null;
+  readonly icon?: ReactNode;
+  readonly onAdd?: () => void;
+  readonly onMenu?: (event: MouseEvent) => void;
+}
+
+/** What a layout of captains and sections needs: their state, menus, drops and dialogs. */
+export function useCaptainSidebar(props: CaptainSidebarProps) {
   const gt = useGT();
   const { partition, arranged, routeThreadKey } = props;
   const { captains } = partition;
@@ -250,7 +283,6 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
   const lastVisited = useLastVisited();
   const now = Date.parse(`${useNowMinute()}:00.000Z`);
   const actions = useCaptainActions();
-  const navigate = useNavigate();
   const request = useRequest((state) => state.request);
   const dragItem = useSidebarDrag((state) => state.item);
   const target = useSidebarDrag((state) => state.target);
@@ -265,7 +297,9 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
   // Under every captain's name, one shared machine would say nothing. The hover card still has it.
   const captainsShareMachine =
     new Set(captains.map((captain) => captain.thread.environmentId)).size === 1;
-  const presenceOf = (thread: Thread) => threadPresence(thread, lastVisited(thread));
+  const trayKeys = new Set(partition.tray.map(({ thread }) => threadKeyOf(thread)));
+  const presenceOf = (thread: Thread) =>
+    trayKeys.has(threadKeyOf(thread)) ? "attention" : threadPresence(thread, lastVisited(thread));
   // Pinned chats are there to stay.
   const quietChats = props.chats.filter(
     (thread) => thread.pinnedAt == null && presenceOf(thread) === "idle",
@@ -304,12 +338,21 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
       { id: "edit", label: "Edit captain…" },
       { id: "routines", label: "Routines…" },
       { id: "new-thread", label: "New thread under this captain" },
+      // In the glass layout, the captains in the dock have no arrow for this.
+      ...(isGlassLayout && captain.workers.length > 0
+        ? [
+            {
+              id: "crew",
+              label: arranged.showsCrew(captain) ? "Hide its threads" : "Show its threads",
+            },
+          ]
+        : []),
       {
         id: "move",
         label: "Show in",
         separatorBefore: true,
         children: [
-          { id: "tile", label: "Top, as a big tile", checked: captain.tile },
+          { id: "tile", label: pinnedPlaceLabel(options), checked: captain.tile },
           {
             id: "row",
             label: "Top, as a row",
@@ -328,8 +371,9 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
       { id: "archive", label: "Archive captain", destructive: true },
     ]);
     if (picked === null) return;
-    if (picked === "edit") open({ kind: "captain", captain, section: null });
-    else if (picked === "routines") open({ kind: "routines", captain });
+    if (picked === "edit") openRequest({ kind: "captain", captain, section: null });
+    else if (picked === "routines") openRequest({ kind: "routines", captain });
+    else if (picked === "crew") arranged.toggleCrew(captain);
     else if (picked === "new-thread")
       props.onNewThread(
         scopeProjectRef(thread.environmentId, thread.projectId),
@@ -412,9 +456,11 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
       { id: "remove", label: "Remove section", destructive: true, separatorBefore: true },
     ]);
     if (picked === null) return;
-    if (picked === "captain") open({ kind: "captain", captain: null, section: section.name });
+    if (picked === "captain")
+      openRequest({ kind: "captain", captain: null, section: section.name });
     else if (picked === "thread") newThreadIn(section);
-    else if (picked === "edit") open({ kind: "section", edit: section, move: [], captain: null });
+    else if (picked === "edit")
+      openRequest({ kind: "section", edit: section, move: [], captain: null });
     else if (picked.startsWith("rows:"))
       arranged.changePrefs(key, {
         rows: (picked.slice("rows:".length) || undefined) as RowStyle | undefined,
@@ -527,7 +573,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
       case "new-section":
         return "Start a new section";
       case "tiles":
-        return "Pin at the top";
+        return captainsStandBelow(options) ? "Stand here" : "Pin at the top";
       case "top":
         return "Show as a row";
       case "section-place":
@@ -579,7 +625,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
       className="my-0.5 ms-3.5 flex flex-col gap-px border-s-2 border-[color-mix(in_srgb,var(--captain-hue)_45%,transparent)] ps-1.5"
       style={hue(LOOK_COLORS[captain.look.color])}
     >
-      {captain.workers.map((worker) => props.renderThread(worker, options.rows))}
+      {arranged.crewOf(captain).map((worker) => props.renderThread(worker, options.rows))}
     </ul>
   );
 
@@ -593,6 +639,11 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
       now={now}
     />
   );
+  /** Its job, and its machine when the captains are on different ones. */
+  const about = (captain: Captain) =>
+    [captain.role, captainsShareMachine ? null : machineOf(captain.thread.environmentId)]
+      .filter(Boolean)
+      .join(" · ") || null;
   const mood = (captain: Captain) =>
     options.motion ? moodOf(captainPresence(captain), activityOf(captain.thread), now) : undefined;
 
@@ -608,8 +659,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
           {busy > 0 ? `${busy} ${busy === 1 ? "thread" : "threads"} running` : "Working"}
         </span>
       );
-    const machine = captainsShareMachine ? null : machineOf(captain.thread.environmentId);
-    return [captain.role, machine].filter(Boolean).join(" · ") || null;
+    return about(captain);
   };
 
   const crewToggle = (captain: Captain, tile = false) => {
@@ -815,15 +865,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
     );
   };
 
-  const heading = (heading: {
-    readonly key: string;
-    readonly name: string;
-    readonly closed: ReactNode;
-    readonly color: string | null;
-    readonly icon?: ReactNode;
-    readonly onAdd?: () => void;
-    readonly onMenu?: (event: MouseEvent) => void;
-  }) => {
+  const heading = (heading: SectionHeading) => {
     const isCollapsed = collapsed.includes(heading.key);
     return (
       <div
@@ -973,59 +1015,240 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
     </>
   );
 
+  /** A section stays listed while its only threads are away in Working or the tray. */
+  const isAway = (key: string) =>
+    [...partition.working, ...partition.tray.map(({ thread }) => thread)].some(
+      (thread) => thread.group && sectionKeyOf(sectionNameOf(thread.group)) === key,
+    );
+
+  return {
+    views,
+    routines,
+    now,
+    dragItem,
+    target,
+    presenceOf,
+    quietChats,
+    captainPresence,
+    captainWith,
+    iconOf,
+    colorOf,
+    styleOf,
+    showMenu,
+    captainMenu,
+    newThreadIn,
+    sectionMenu,
+    keepsPlace,
+    captainDragProps,
+    crewZone,
+    takesCrew,
+    lineBefore,
+    crewRows,
+    card,
+    about,
+    mood,
+    statusLine,
+    captainRow,
+    captainTile,
+    heading,
+    closedSummary,
+    isAway,
+    dialogs,
+  };
+}
+
+export type CaptainSidebarParts = ReturnType<typeof useCaptainSidebar>;
+
+/** Inbox, Active work or Calendar. */
+export function SidebarViewList({
+  view,
+  parts,
+  props,
+  captainRow,
+}: {
+  readonly view: Exclude<SidebarView, null>;
+  readonly parts: CaptainSidebarParts;
+  readonly props: CaptainSidebarProps;
+  readonly captainRow: (captain: Captain) => ReactNode;
+}) {
+  const navigate = useNavigate();
+  const { options } = useSidebarOptions();
+  const { views, routines, showMenu, captainWith } = parts;
+  if (view === "calendar")
+    return (
+      <CalendarView
+        routines={routines}
+        captains={props.partition.captains}
+        threads={props.threads}
+        rowClassName={ROW_CLASS}
+        showMenu={showMenu}
+        onOpen={(thread) => props.onOpen(refOf(thread))}
+        onManage={(routine) =>
+          void navigate({
+            to: "/settings/scheduled-tasks",
+            search: routine
+              ? { environmentId: routine.environmentId, taskId: routine.task.id }
+              : {},
+          })
+        }
+      />
+    );
+  const shown = view === "inbox" ? views.inbox : views.active;
+  return (
+    <>
+      <ul className="flex flex-col gap-px pt-2">
+        {shown.map((thread) => {
+          const captain = captainWith(threadKeyOf(thread));
+          return captain ? (
+            <li key={captain.key} className="list-none">
+              {captainRow({ ...captain, workers: [] })}
+            </li>
+          ) : (
+            props.renderThread(thread, options.rows)
+          );
+        })}
+      </ul>
+      {shown.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 px-2 py-10 text-center text-sidebar-muted-foreground text-xs">
+          <PixelAvatar
+            look={{ name: "coffee", color: "gray" }}
+            mood={options.motion ? "awake" : undefined}
+            className="size-9 opacity-70"
+          />
+          {view === "inbox" ? "Nothing needs you right now." : "No threads are working."}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** The sections, for either layout: each layout draws its own headings and captains. */
+export function SidebarSections({
+  parts,
+  props,
+  heading,
+  captainRow,
+  className = "rounded-lg pt-2",
+  rowsRef,
+}: {
+  readonly parts: CaptainSidebarParts;
+  readonly props: CaptainSidebarProps;
+  readonly heading: (heading: SectionHeading) => ReactNode;
+  readonly captainRow: (captain: Captain) => ReactNode;
+  readonly className?: string;
+  readonly rowsRef?: RefCallback<HTMLUListElement>;
+}) {
+  const { options } = useSidebarOptions();
+  const { sections, collapsed } = props.arranged;
+  const { dragItem, target, colorOf, iconOf, styleOf, newThreadIn, sectionMenu, keepsPlace } =
+    parts;
+  const { closedSummary, isAway } = parts;
+  const draggingThreads = dragItem?.kind === "threads" ? dragItem.threads : null;
+  const isDraggingCaptain = dragItem?.kind === "captain";
+  return (
+    <>
+      {sections.map((section, index) => {
+        const { key, threads } = section;
+        const color = colorOf(section);
+        const icon = iconOf(section);
+        const into = target?.kind === "section" && target.key === key ? target : null;
+        const line = into && draggingThreads && keepsPlace(section, draggingThreads) ? into : null;
+        return (
+          <section
+            key={key}
+            aria-label={section.name}
+            {...{ [DROP.section]: key }}
+            style={hue(color ?? "var(--primary)")}
+            className={cn(
+              "relative transition-colors",
+              className,
+              into && (line ? "bg-sidebar-row-hover/40" : TARGET_CLASS),
+              dragItem?.kind === "section" && dragItem.key === key && "opacity-40",
+            )}
+          >
+            {target?.kind === "section-place" && target.before === key ? (
+              <span className="absolute inset-x-1.5 top-0.5 h-0.5 rounded-full bg-primary" />
+            ) : null}
+            <div
+              {...{ [DROP.sectionHeading]: key }}
+              onPointerDown={(event) =>
+                startSidebarDrag(event.nativeEvent, {
+                  item: () => ({ kind: "section", key, name: section.name }),
+                  keys: () => [key],
+                })
+              }
+            >
+              {heading({
+                key,
+                name: section.name,
+                color,
+                icon:
+                  options.icons && icon ? (
+                    <ThreadGroupIcon icon={icon} className="size-3.5 shrink-0" />
+                  ) : null,
+                onAdd: () => newThreadIn(section),
+                onMenu: (event) => void sectionMenu(event, section, index),
+                closed: closedSummary(section),
+              })}
+            </div>
+            {collapsed.includes(key) ? null : (
+              <>
+                {section.captains.map((captain) => (
+                  <Fragment key={captain.key}>
+                    {isDraggingCaptain && into?.before === captain.key ? <DropLine /> : null}
+                    {captainRow(captain)}
+                  </Fragment>
+                ))}
+                <ul ref={rowsRef} {...{ [DROP.threadRows]: "" }} className="flex flex-col gap-px">
+                  {threads.map((thread) => (
+                    <Fragment key={threadKeyOf(thread)}>
+                      {line?.before === threadKeyOf(thread) ? <DropLine /> : null}
+                      {props.renderThread(thread, styleOf(key))}
+                    </Fragment>
+                  ))}
+                  {line?.before === null ? <DropLine /> : null}
+                </ul>
+                {section.captains.length + threads.length === 0 && !isAway(key) ? (
+                  <button
+                    type="button"
+                    onClick={() => newThreadIn(section)}
+                    className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-sidebar-border border-dashed py-2.5 text-sidebar-muted-foreground text-xs outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  >
+                    <PlusIcon className="size-3.5" />
+                    Start a thread, or drag one here
+                  </button>
+                ) : null}
+              </>
+            )}
+          </section>
+        );
+      })}
+      {target?.kind === "section-place" && target.before === null ? (
+        <span className="mx-1.5 mt-1 h-0.5 rounded-full bg-primary" />
+      ) : null}
+    </>
+  );
+}
+
+/** A view (Inbox, Active work, Calendar), or the captains and sections that sit above Chats. */
+export function CaptainSidebar(props: CaptainSidebarProps) {
+  const { partition, arranged } = props;
+  const { captains } = partition;
+  const { tiles, rows } = arranged;
+  const { options } = useSidebarOptions();
+  const isSmall = options.captains === "small";
+  const parts = useCaptainSidebar(props);
+  const { dragItem, target, presenceOf, quietChats, crewZone, takesCrew, lineBefore } = parts;
+  const { crewRows, captainRow, captainTile, heading, dialogs } = parts;
+
   if (!props.showLists) return dialogs;
-  if (props.view === "calendar")
+  if (props.view !== null)
     return (
       <>
-        <CalendarView
-          routines={routines}
-          captains={captains}
-          threads={props.threads}
-          rowClassName={ROW_CLASS}
-          showMenu={showMenu}
-          onOpen={(thread) => props.onOpen(refOf(thread))}
-          onManage={(routine) =>
-            void navigate({
-              to: "/settings/scheduled-tasks",
-              search: routine
-                ? { environmentId: routine.environmentId, taskId: routine.task.id }
-                : {},
-            })
-          }
-        />
+        <SidebarViewList view={props.view} parts={parts} props={props} captainRow={captainRow} />
         {dialogs}
       </>
     );
-  if (props.view !== null) {
-    const shown = props.view === "inbox" ? views.inbox : views.active;
-    return (
-      <>
-        <ul className="flex flex-col gap-px pt-2">
-          {shown.map((thread) => {
-            const captain = captainWith(threadKeyOf(thread));
-            return captain ? (
-              <li key={captain.key} className="list-none">
-                {captainRow({ ...captain, workers: [] })}
-              </li>
-            ) : (
-              props.renderThread(thread, options.rows)
-            );
-          })}
-        </ul>
-        {shown.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-2 py-10 text-center text-sidebar-muted-foreground text-xs">
-            <PixelAvatar
-              look={{ name: "coffee", color: "gray" }}
-              mood={options.motion ? "awake" : undefined}
-              className="size-9 opacity-70"
-            />
-            {props.view === "inbox" ? "Nothing needs you right now." : "No threads are working."}
-          </div>
-        ) : null}
-        {dialogs}
-      </>
-    );
-  }
 
   const draggingThreads = dragItem?.kind === "threads" ? dragItem.threads : null;
   const isDraggingCaptain = dragItem?.kind === "captain";
@@ -1051,7 +1274,9 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
                   <PlusIcon className="size-4.5" />
                 </MenuTrigger>
                 <MenuPopup align="end">
-                  <MenuItem onClick={() => open({ kind: "captain", captain: null, section: null })}>
+                  <MenuItem
+                    onClick={() => openRequest({ kind: "captain", captain: null, section: null })}
+                  >
                     New captain…
                   </MenuItem>
                   <MenuItem onClick={() => newSection([])}>New section…</MenuItem>
@@ -1069,7 +1294,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
         {captains.length === 0 ? (
           <button
             type="button"
-            onClick={() => open({ kind: "captain", captain: null, section: null })}
+            onClick={() => openRequest({ kind: "captain", captain: null, section: null })}
             className={cn(
               ROW_CLASS,
               "gap-3 border-sidebar-border border-dashed px-3 py-3 text-sidebar-muted-foreground text-xs",
@@ -1138,87 +1363,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
         {lineBefore("top", null) && rows.length > 0 ? <DropLine /> : null}
       </div>
 
-      {sections.map((section, index) => {
-        const { key, threads } = section;
-        const color = colorOf(section);
-        const icon = iconOf(section);
-        const into = target?.kind === "section" && target.key === key ? target : null;
-        const line = into && draggingThreads && keepsPlace(section, draggingThreads) ? into : null;
-        const isAway = partition.working.some(
-          (thread) => thread.group && sectionKeyOf(sectionNameOf(thread.group)) === key,
-        );
-        return (
-          <section
-            key={key}
-            aria-label={section.name}
-            {...{ [DROP.section]: key }}
-            style={hue(color ?? "var(--primary)")}
-            className={cn(
-              "relative rounded-lg pt-2 transition-colors",
-              into && (line ? "bg-sidebar-row-hover/40" : TARGET_CLASS),
-              dragItem?.kind === "section" && dragItem.key === key && "opacity-40",
-            )}
-          >
-            {target?.kind === "section-place" && target.before === key ? (
-              <span className="absolute inset-x-1.5 top-0.5 h-0.5 rounded-full bg-primary" />
-            ) : null}
-            <div
-              {...{ [DROP.sectionHeading]: key }}
-              onPointerDown={(event) =>
-                startSidebarDrag(event.nativeEvent, {
-                  item: () => ({ kind: "section", key, name: section.name }),
-                  keys: () => [key],
-                })
-              }
-            >
-              {heading({
-                key,
-                name: section.name,
-                color,
-                icon:
-                  options.icons && icon ? (
-                    <ThreadGroupIcon icon={icon} className="size-3.5 shrink-0" />
-                  ) : null,
-                onAdd: () => newThreadIn(section),
-                onMenu: (event) => void sectionMenu(event, section, index),
-                closed: closedSummary(section),
-              })}
-            </div>
-            {collapsed.includes(key) ? null : (
-              <>
-                {section.captains.map((captain) => (
-                  <Fragment key={captain.key}>
-                    {isDraggingCaptain && into?.before === captain.key ? <DropLine /> : null}
-                    {captainRow(captain)}
-                  </Fragment>
-                ))}
-                <ul {...{ [DROP.threadRows]: "" }} className="flex flex-col gap-px">
-                  {threads.map((thread) => (
-                    <Fragment key={threadKeyOf(thread)}>
-                      {line?.before === threadKeyOf(thread) ? <DropLine /> : null}
-                      {props.renderThread(thread, styleOf(key))}
-                    </Fragment>
-                  ))}
-                  {line?.before === null ? <DropLine /> : null}
-                </ul>
-                {section.captains.length + threads.length === 0 && !isAway ? (
-                  <button
-                    type="button"
-                    onClick={() => newThreadIn(section)}
-                    className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-sidebar-border border-dashed py-2.5 text-sidebar-muted-foreground text-xs outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                  >
-                    <PlusIcon className="size-3.5" />
-                    Start a thread, or drag one here
-                  </button>
-                ) : null}
-              </>
-            )}
-          </section>
-        );
-      })}
-      {target?.kind === "section-place" && target.before === null ? (
-        <span className="mx-1.5 mt-1 h-0.5 rounded-full bg-primary" />
-      ) : null}
+      <SidebarSections parts={parts} props={props} heading={heading} captainRow={captainRow} />
 
       <div {...{ [DROP.chats]: "" }} className="pt-2">
         <div

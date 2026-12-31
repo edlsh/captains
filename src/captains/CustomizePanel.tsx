@@ -1,13 +1,14 @@
 import type { EnvironmentId } from "./contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, SlidersHorizontalIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { type RefObject, useId, useState } from "react";
 
 import { useClientSettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Switch } from "../ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import type { SectionSort } from "./captains.logic";
+import { isGlassLayout } from "./glassLayout";
 import { toggled, useSidebarOptions } from "./sidebarOptions";
 
 export const ROW_STYLES = [
@@ -73,7 +74,13 @@ function Toggle(props: { label: string; checked: boolean; onChange: (checked: bo
 
 /** Every choice about how the sidebar looks, applied as you make it. */
 export function CustomizePanel(props: {
-  readonly triggerClassName: string;
+  readonly triggerClassName?: string;
+  /** Opens from a menu instead of from a button of its own, beside `anchor`. */
+  readonly menu?: {
+    readonly isOpen: boolean;
+    readonly onOpenChange: (isOpen: boolean) => void;
+    readonly anchor: RefObject<HTMLElement | null>;
+  };
   readonly environments: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly label: string;
@@ -85,18 +92,28 @@ export function CustomizePanel(props: {
   const workingSection = useClientSettings((settings) => settings.sidebarWorkingShelfEnabled);
   const updateSettings = useUpdatePrimarySettings();
   const navigate = useNavigate();
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpenAlone, setIsOpenAlone] = useState(false);
+  const isOpen = props.menu?.isOpen ?? isOpenAlone;
+  const setIsOpen = props.menu?.onOpenChange ?? setIsOpenAlone;
   const divider = <div className="h-px bg-border" />;
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
-      <PopoverTrigger aria-label="Customize sidebar" className={props.triggerClassName}>
-        <SlidersHorizontalIcon className="size-4" />
-      </PopoverTrigger>
-      <PopoverPopup align="start" side="bottom" width="sm" aria-label="Customize sidebar">
+      {props.menu ? null : (
+        <PopoverTrigger aria-label="Customize sidebar" className={props.triggerClassName}>
+          <SlidersHorizontalIcon className="size-4" />
+        </PopoverTrigger>
+      )}
+      <PopoverPopup
+        align="start"
+        side={props.menu ? "top" : "bottom"}
+        width="sm"
+        aria-label="Customize sidebar"
+        anchor={props.menu?.anchor}
+      >
         <div className="grid gap-3.5">
           <div className="grid gap-1.5">
             <Choice
-              label="Threads in sections"
+              label={isGlassLayout ? "Threads" : "Threads in sections"}
               value={options.rows}
               options={ROW_STYLES}
               onChange={(rows) => changeOptions({ rows })}

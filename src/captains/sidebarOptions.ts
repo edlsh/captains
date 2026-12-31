@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { isGlassLayout } from "./glassLayout";
 import {
   arrangeSidebar,
   type Captain,
@@ -60,6 +61,23 @@ const NO_SECTION_PREFS: SectionPrefs = {};
 export const toggled = (names: ReadonlyArray<string>, name: string) =>
   names.includes(name) ? names.filter((entry) => entry !== name) : [...names, name];
 
+/** Apart from the hook, because React Compiler gives up on one that takes a computed key out. */
+export function withKeyRenamed(
+  prefs: Readonly<Record<string, SectionPrefs>>,
+  from: string,
+  to: string,
+): Readonly<Record<string, SectionPrefs>> {
+  const { [from]: moved, ...rest } = prefs;
+  return moved ? { ...rest, [to]: moved } : prefs;
+}
+
+/** Whether pinned captains stand on the panel at the bottom, and not at the top of the list. */
+export const captainsStandBelow = (options: Pick<SidebarOptions, "captains">) =>
+  isGlassLayout && options.captains !== "list";
+
+export const pinnedPlaceLabel = (options: Pick<SidebarOptions, "captains">) =>
+  captainsStandBelow(options) ? "Bottom, above Working" : "Top, as a big tile";
+
 /** Looks and order are this device's own; what is in a section syncs with its threads. */
 export function useSidebarOptions() {
   const [options, setOptions] = useLocalStorage(
@@ -67,10 +85,22 @@ export function useSidebarOptions() {
     DEFAULT_OPTIONS,
     Options,
   );
+  // The glass rows start at one line. A key of its own keeps the choice made for the other rows.
+  const [glassRows, setGlassRows] = useLocalStorage(
+    "t3code:captains:glass-rows:v1",
+    "line" as const,
+    RowStyle,
+  );
   return {
-    options,
-    changeOptions: (change: Partial<SidebarOptions>) =>
-      setOptions((current) => ({ ...current, ...change })),
+    options: isGlassLayout ? { ...options, rows: glassRows } : options,
+    changeOptions: ({ rows, ...change }: Partial<SidebarOptions>) => {
+      if (rows && isGlassLayout) setGlassRows(rows);
+      setOptions((current) => ({
+        ...current,
+        ...change,
+        ...(rows && !isGlassLayout ? { rows } : {}),
+      }));
+    },
   };
 }
 
@@ -110,6 +140,9 @@ export function useSidebarArrangement(partition: SidebarPartition, routeThreadKe
   const showsCrew = (captain: Captain) =>
     captain.workers.length > 0 && isCrewOpen(crewChoices, captain.key, opensItself(captain));
   const arrangement = arrangeSidebar(partition, {
+    hasDock: isGlassLayout,
+    docksTiles: captainsStandBelow(options),
+    openKey: routeThreadKey,
     sort: options.sort,
     sectionOrder: order,
     emptySections: made,
@@ -120,6 +153,7 @@ export function useSidebarArrangement(partition: SidebarPartition, routeThreadKe
   });
   return {
     ...arrangement,
+    rowStyle: options.rows,
     showsCrew,
     collapsed,
     prefsOf: (key: string) => prefs[key] ?? NO_SECTION_PREFS,
@@ -131,7 +165,7 @@ export function useSidebarArrangement(partition: SidebarPartition, routeThreadKe
       const swap = (keys: ReadonlyArray<string>) => keys.map((key) => (key === from ? to : key));
       setOrder(swap);
       setCollapsed(swap);
-      setPrefs(({ [from]: moved, ...rest }) => (moved ? { ...rest, [to]: moved } : rest));
+      setPrefs((current) => withKeyRenamed(current, from, to));
     },
     toggleCollapsed: (key: string) => setCollapsed((keys) => toggled(keys, key)),
     workingOpen: !collapsed.includes(WORKING_KEY),

@@ -20,10 +20,17 @@ function pixelPath(rows: ReadonlyArray<string>, mark: string): string {
   return path;
 }
 
+/** The rows a creature fills, so that one standing on something touches it. */
+function standingBox(rows: ReadonlyArray<string>): string {
+  const isUsed = (row: string) => /[#o]/u.test(row);
+  const top = rows.findIndex(isUsed);
+  return `0 ${top} ${GRID} ${rows.findLastIndex(isUsed) - top + 1}`;
+}
+
 const PATHS = new Map(
   SPRITES.map(({ icon, rows }) => [
     icon,
-    { body: pixelPath(rows, "#"), eyes: pixelPath(rows, "o") },
+    { body: pixelPath(rows, "#"), eyes: pixelPath(rows, "o"), standing: standingBox(rows) },
   ]),
 );
 
@@ -42,6 +49,8 @@ export function PixelAvatar(props: {
   className?: string;
   /** What the creature acts out. Without one it stands still. */
   mood?: Mood | undefined;
+  /** Leaves out the empty rows around the creature. */
+  stands?: boolean;
 }) {
   const paths = PATHS.get(spriteFor(props.look.name))!;
   // Different creatures blink at different times.
@@ -49,7 +58,7 @@ export function PixelAvatar(props: {
   return (
     <svg
       aria-hidden
-      viewBox={`0 0 ${GRID} ${GRID}`}
+      viewBox={props.stands ? paths.standing : `0 0 ${GRID} ${GRID}`}
       shapeRendering="crispEdges"
       data-mood={props.mood}
       className={cn("size-8 shrink-0", props.className)}

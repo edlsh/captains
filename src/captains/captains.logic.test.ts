@@ -9,6 +9,7 @@ import {
   captainGroup,
   doingNow,
   isCrewOpen,
+  needOf,
   orderSections,
   parseCaptainGroupName,
   partitionSidebar,
@@ -17,8 +18,10 @@ import {
   sortThreads,
   threadKeyOf,
   toggleCrewChoice,
+  WORKING_KEY,
 } from "./captains.logic";
 import { DEFAULT_ROUTINE, plannedRuns, routineSchedule } from "./routines";
+import { withKeyRenamed } from "./sidebarOptions";
 import { SPRITES } from "./sprites";
 import { STARTERS } from "./starters";
 
@@ -229,6 +232,66 @@ describe("sections", () => {
   });
 });
 
+describe("needs you", () => {
+  const failed = { latestRun: { runId: "r", status: "failed" }, runtime: { status: "failed" } };
+  const asks = { hasPendingUserInput: true };
+  const approves = { hasPendingApprovals: true };
+  const at = (updatedAt: string) => ({ updatedAt, latestUserMessageAt: updatedAt });
+  const withTray = (threads: EnvironmentThreadShell[]) =>
+    partition(threads, { hasTray: true, showsInWorking: () => true });
+  const trayOf = (threads: EnvironmentThreadShell[]) =>
+    withTray(threads).tray.map(({ thread: { id }, need }) => `${id}: ${need}`);
+
+  it("puts requests first, then captains that ask, then failures, newest first", () => {
+    expect(
+      trayOf([
+        thread("failed", { ...failed, ...at(LATER) }),
+        captain("cap", null, { ...asks, ...at(LATER) }),
+        thread("question", { ...asks, ...at(NOW) }),
+        thread("approval", { ...approves, ...at(LATER) }),
+        thread("quiet"),
+      ]),
+    ).toEqual(["approval: approval", "question: question", "cap: question", "failed: failed"]);
+  });
+
+  it("takes a thread out of its section and Working, but keeps a captain in its place", () => {
+    const result = withTray([
+      thread("a", { ...growth, ...working, ...asks }),
+      captain("cap", null, asks),
+    ]);
+    expect(result.sections.map(({ name, threads }) => [name, ids(threads)])).toEqual([
+      ["Growth", []],
+    ]);
+    expect(result.working).toEqual([]);
+    expect(ids(result.held)).toEqual(["a", "cap"]);
+  });
+
+  it("shows a crew's request, but leaves its failure to the captain", () => {
+    expect(
+      trayOf([
+        captain("cap"),
+        thread("asks", { ...crew, ...asks }),
+        thread("broke", { ...crew, ...failed }),
+      ]),
+    ).toEqual(["asks: question"]);
+  });
+
+  it("keeps a failure until the thread is settled or runs again", () => {
+    const seen = { ...failed, lastVisitedAt: LATER };
+    expect(needOf(thread("a", seen))).toBe("failed");
+    expect(needOf(thread("a", { ...seen, ...working }))).toBeNull();
+    expect(
+      trayOf([thread("a", { ...seen, settledOverride: "settled", settledAt: LATER })]),
+    ).toEqual([]);
+  });
+
+  it("stays empty for the layout that has no tray", () => {
+    const result = partition([thread("a", { ...growth, ...asks })]);
+    expect(result.tray).toEqual([]);
+    expect(ids(result.sections[0]!.threads)).toEqual(["a"]);
+  });
+});
+
 describe("crew arrow", () => {
   const none = { opened: [], closed: [] };
 
@@ -288,6 +351,35 @@ describe("arrangement", () => {
       showsCrew: () => false,
     });
     expect(visibleKeys).toEqual(["mac:cap", "mac:row"]);
+  });
+
+  it("goes through the tray first and the dock last, each row once", () => {
+    const threads = [
+      captain("cap", null, { pinnedAt: NOW }),
+      captain("asks", null, { pinnedAt: NOW, hasPendingUserInput: true }),
+      thread("crew", { ...crew, hasPendingUserInput: true }),
+      thread("busy", working),
+      thread("open", working),
+      thread("a", growth),
+    ];
+    const split = partition(threads, { hasTray: true, showsInWorking: () => true });
+    const docked = { ...prefs, hasDock: true, docksTiles: true, openKey: "mac:open" };
+    const keys = (names: string[]) => names.map((name) => `mac:${name}`);
+    const open = arrangeSidebar(split, docked);
+    expect(open.visibleKeys.toSorted()).toEqual(keys(["a", "asks", "crew"]));
+    expect(open.visibleKeys.at(-1)).toBe("mac:a");
+    expect(open.dockKeys).toEqual(keys(["cap", "busy", "open"]));
+    const closed = arrangeSidebar(split, { ...docked, isCollapsed: (key) => key === WORKING_KEY });
+    expect(closed.dockKeys).toEqual(keys(["cap", "open"]));
+  });
+
+  it("carries a section's settings to its new name", () => {
+    const prefsBefore = { growth: { rows: "line" as const }, bugs: {} };
+    expect(withKeyRenamed(prefsBefore, "growth", "sales")).toEqual({
+      sales: { rows: "line" },
+      bugs: {},
+    });
+    expect(withKeyRenamed(prefsBefore, "gone", "sales")).toBe(prefsBefore);
   });
 
   it("puts captains in the user's order, new ones last", () => {

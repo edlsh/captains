@@ -144,9 +144,49 @@ export interface SidebarPartition {
   readonly sections: ReadonlyArray<Section>;
   /** Threads that left their place while they work. */
   readonly working: ReadonlyArray<Thread>;
+  /** Threads that left their place because they need the user, most pressing first. */
+  readonly tray: ReadonlyArray<TrayThread>;
   /** Every thread with a place outside Chats, Working included. Chats leaves these out. */
   readonly held: ReadonlyArray<Thread>;
   readonly heldKeys: ReadonlySet<string>;
+}
+
+export type Need = "approval" | "question" | "failed";
+
+export interface TrayThread {
+  readonly thread: Thread;
+  readonly need: Need;
+  /** Set when a captain asks. Its crew asks through it. */
+  readonly captain: Captain | null;
+}
+
+/**
+ * Why a thread needs the user, if it does. A failed thread needs them until they settle it or it
+ * runs again: opening it is not enough. To let opening it be enough, resolve the status with
+ * `resolveThreadListRowStatus({ ...thread, lastVisitedAt })` instead.
+ */
+export function needOf(thread: Thread): Need | null {
+  switch (resolveThreadListStatus(thread)) {
+    case "approval":
+      return "approval";
+    case "input":
+    case "action":
+    case "request":
+      return "question";
+    case "failed":
+    case "limited":
+      return "failed";
+    default:
+      return null;
+  }
+}
+
+/** Requests first, then captains with a request, then failures. Newest first within each. */
+export function sortTray(tray: ReadonlyArray<TrayThread>): TrayThread[] {
+  const rank = ({ need, captain }: TrayThread) => (need === "failed" ? 2 : captain ? 1 : 0);
+  return tray.toSorted(
+    (a, b) => rank(a) - rank(b) || activityOf(b.thread).localeCompare(activityOf(a.thread)),
+  );
 }
 
 /**
@@ -176,6 +216,8 @@ export function partitionSidebar(
     readonly now: string;
     /** True for a thread that moves to Working while it runs. */
     readonly showsInWorking: (thread: Thread) => boolean;
+    /** True to move threads that need the user to a tray of their own. */
+    readonly hasTray?: boolean;
     /** False hides a thread that the project filter leaves out. Captains always show. */
     readonly inScope?: (thread: Thread) => boolean;
   },
@@ -186,6 +228,7 @@ export function partitionSidebar(
     captainThreads.map((thread) => [thread.group!.id, []]),
   );
   const working: Thread[] = [];
+  const asking: TrayThread[] = [];
   const found = new Map<string, { name: string; group: ThreadGroup | null; threads: Thread[] }>();
   const sectionNamed = (name: string) => {
     const key = sectionKeyOf(name);
@@ -208,7 +251,9 @@ export function partitionSidebar(
     const section = thread.group ? sectionNamed(sectionNameOf(thread.group)) : null;
     // A section stays listed while its only thread is away in Working.
     if (section) section.group ??= thread.group ?? null;
-    if (threadPresence(thread, undefined) === "working" && options.showsInWorking(thread))
+    const need = options.hasTray ? needOf(thread) : null;
+    if (need) asking.push({ thread, need, captain: null });
+    else if (threadPresence(thread, undefined) === "working" && options.showsInWorking(thread))
       working.push(thread);
     else section?.threads.push(thread);
   }
@@ -236,14 +281,29 @@ export function partitionSidebar(
     ),
   }));
 
+  if (options.hasTray)
+    for (const captain of captains) {
+      if (!isOpen(captain.thread, options.now)) continue;
+      const need = needOf(captain.thread);
+      if (need) asking.push({ thread: captain.thread, need, captain });
+      // A captain looks into its crew's failures itself. A request from the crew reaches the user.
+      for (const worker of captain.workers) {
+        const crewNeed = needOf(worker);
+        if (crewNeed && crewNeed !== "failed")
+          asking.push({ thread: worker, need: crewNeed, captain });
+      }
+    }
+  const tray = sortTray(asking);
+
   const drawn = (captain: Captain) => [captain.thread, ...captain.workers];
   const held = [
+    ...tray.flatMap(({ thread, captain }) => (captain ? [] : [thread])),
     ...captains.filter((captain) => captain.tile).flatMap(drawn),
     ...captains.filter((captain) => !captain.tile && captain.section === null).flatMap(drawn),
     ...working,
     ...sections.flatMap((section) => [...section.captains.flatMap(drawn), ...section.threads]),
   ];
-  return { captains, sections, working, held, heldKeys: new Set(held.map(threadKeyOf)) };
+  return { captains, sections, working, tray, held, heldKeys: new Set(held.map(threadKeyOf)) };
 }
 
 /** The user's order first, empty sections included, then sections that agents just made. */
@@ -306,18 +366,29 @@ export interface SidebarArrangement {
   readonly rows: ReadonlyArray<Captain>;
   readonly working: ReadonlyArray<Thread>;
   readonly sections: ReadonlyArray<Section>;
+  /** The rows under a captain. Empty while its crew is closed. */
+  readonly crewOf: (captain: Captain) => ReadonlyArray<Thread>;
+  /** Working's rows on screen. Closed, it still lists the open thread. */
+  readonly visibleWorking: ReadonlyArray<Thread>;
   /** The thread rows on screen above Chats. Captains are not thread rows. */
   readonly visibleThreads: ReadonlyArray<Thread>;
   /** The rows above Chats, top to bottom: what the thread shortcuts step through first. */
   readonly visibleKeys: ReadonlyArray<string>;
+  /** The rows of the dock, which stays below the whole list: what the shortcuts reach last. */
+  readonly dockKeys: ReadonlyArray<string>;
 }
 
 export const WORKING_KEY = "working:";
 
 /** Puts the partition in the user's order. */
 export function arrangeSidebar(
-  partition: Pick<SidebarPartition, "captains" | "sections" | "working">,
+  partition: Pick<SidebarPartition, "captains" | "sections" | "working" | "tray">,
   prefs: {
+    /** True when Working is in a dock under the list, and not in the list. */
+    readonly hasDock?: boolean;
+    /** True when the tiles stand in that dock too. */
+    readonly docksTiles?: boolean;
+    readonly openKey?: string | null;
     readonly sort: SectionSort;
     readonly sectionOrder: ReadonlyArray<string>;
     readonly emptySections: ReadonlyArray<string>;
@@ -349,14 +420,40 @@ export function arrangeSidebar(
       };
     },
   );
-  const crewOf = (captain: Captain) => (prefs.showsCrew(captain) ? captain.workers : []);
+  const visibleWorking = prefs.isCollapsed(WORKING_KEY)
+    ? working.filter((thread) => threadKeyOf(thread) === prefs.openKey)
+    : working;
+  // The tray can list a captain, or one of its crew, that has a place of its own as well.
+  const trayKeys = new Set(partition.tray.map(({ thread }) => threadKeyOf(thread)));
+  const crewOf = (captain: Captain) =>
+    prefs.showsCrew(captain)
+      ? captain.workers.filter((worker) => !trayKeys.has(threadKeyOf(worker)))
+      : [];
   const crewKeys = (captain: Captain) => crewOf(captain).map(threadKeyOf);
   const rowKeys = (captain: Captain) => [captain.key, ...crewKeys(captain)];
+  const tileKeys = tiles.map((captain) => captain.key);
+  const listed = [
+    ...(prefs.docksTiles ? [] : tileKeys),
+    ...tiles.flatMap(crewKeys),
+    ...rows.flatMap(rowKeys),
+    ...sections.flatMap((section) =>
+      prefs.isCollapsed(section.key)
+        ? []
+        : [...section.captains.flatMap(rowKeys), ...section.threads.map(threadKeyOf)],
+    ),
+  ];
+  const docked = [
+    ...(prefs.docksTiles ? tileKeys : []),
+    ...(prefs.hasDock ? visibleWorking.map(threadKeyOf) : []),
+  ];
+  const elsewhere = (key: string) => !trayKeys.has(key);
   return {
     tiles,
     rows,
     working,
+    visibleWorking,
     sections,
+    crewOf,
     visibleThreads: [
       ...[...tiles, ...rows].flatMap(crewOf),
       ...sections.flatMap((section) =>
@@ -365,16 +462,8 @@ export function arrangeSidebar(
           : [...section.captains.flatMap(crewOf), ...section.threads],
       ),
     ],
-    visibleKeys: [
-      ...tiles.map((captain) => captain.key),
-      ...tiles.flatMap(crewKeys),
-      ...rows.flatMap(rowKeys),
-      ...sections.flatMap((section) =>
-        prefs.isCollapsed(section.key)
-          ? []
-          : [...section.captains.flatMap(rowKeys), ...section.threads.map(threadKeyOf)],
-      ),
-    ],
+    visibleKeys: [...trayKeys, ...listed.filter(elsewhere)],
+    dockKeys: docked.filter(elsewhere),
   };
 }
 
