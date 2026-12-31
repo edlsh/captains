@@ -175,10 +175,20 @@ Run this again in a day or two to catch up."
   else
     say "The Droid Workstreams details don't fit T3 Code $version yet. Skipping them."
   fi
+  local glass=""
+  for candidate in "$here"/src/native-glass*.patch; do
+    if git apply --check "$candidate" 2>/dev/null; then glass="$candidate"; break; fi
+  done
+  if [ -n "$glass" ]; then
+    git apply "$glass"
+  else
+    say "The Native glass look doesn't fit T3 Code $version. Keeping T3 Code's own look."
+  fi
   # Nothing uses these files then, and they need parts of T3 that this version lacks.
   [ -n "$rows$details" ] || rm -r apps/web/src/components/captains/droid
+  [ -n "$glass" ] || rm -r apps/web/src/components/captains/glass
   grep -qx '/dist' .git/info/exclude 2>/dev/null || { mkdir -p .git/info; echo '/dist' >> .git/info/exclude; }
-  git add -A apps/web/src
+  git add -A apps/web/src apps/web/index.html
   git -c user.name=captains -c user.email=captains@localhost -c commit.gpgsign=false commit --quiet --no-verify -m "$mark"
 
   find_vp

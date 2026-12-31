@@ -1,0 +1,169 @@
+/* The layout works in every theme: these take their colors from the theme that is on. */
+:root {
+  --glass-ink: var(--sidebar-foreground);
+  --glass-ink-2: color-mix(in srgb, var(--sidebar-foreground) 86%, transparent);
+  --glass-ink-3: var(--sidebar-muted-foreground);
+  --glass-hover: var(--sidebar-row-hover);
+  --glass-on: var(--sidebar-row-active);
+  --glass-solid: var(--sidebar);
+  --glass-line: var(--sidebar-border);
+  --glass-edge: transparent;
+  --glass-new: var(--info-foreground);
+  --glass-bad: var(--destructive-foreground);
+  --glass-lamp: var(--warning-foreground);
+  --glass-well: color-mix(in srgb, var(--destructive) 10%, transparent);
+  --lit:
+    linear-gradient(
+      color-mix(in srgb, var(--warning) 12%, transparent),
+      color-mix(in srgb, var(--warning) 12%, transparent)
+    ),
+    var(--sidebar);
+  --lit-edge: transparent;
+  --lit-shade: inset 0 0 0 1px color-mix(in srgb, var(--warning) 24%, transparent);
+  --lit-ink: var(--sidebar-foreground);
+  --lit-ink-2: color-mix(in srgb, var(--sidebar-foreground) 86%, transparent);
+  --lit-lamp: var(--warning-foreground);
+  --lit-hover: var(--sidebar-row-hover);
+  --lit-on: var(--sidebar-row-active);
+  --lit-well: color-mix(in srgb, var(--destructive) 12%, transparent);
+}
+
+/* The Native glass look. Everything below hangs off its theme, so another theme from
+   Settings draws T3's own flat surfaces instead.
+
+   Panels never blur anything live. Each paints its tint over a tiny copy of the backdrop
+   that was blurred beforehand, pinned to the window, so it lines up with the sharp one
+   behind it. A transform on a panel's ancestor unpins that copy: use the solid glass there. */
+html[data-theme-id="native-glass"] {
+  --glass-scene: url("./art/dawn.webp");
+  --glass-scene-deep: url("./art/dawn-deep.webp");
+  --glass-veil: linear-gradient(rgb(248 250 250 / 0.5), rgb(246 249 249 / 0.62) 46%);
+  --glass-tint: rgb(252 254 254 / 0.6);
+  --glass-solid: #f3f7f7;
+  --glass-edge: rgb(255 255 255 / 0.95);
+  --glass-line: rgb(16 52 66 / 0.08);
+  --glass-sheen: rgb(255 255 255 / 0.4);
+  --glass-shade: 0 1px 2px rgb(24 54 68 / 0.08), 0 22px 50px -18px rgb(24 54 68 / 0.34);
+  --glass-ink: #0f242d;
+  --glass-ink-2: rgb(15 36 45 / 0.86);
+  --glass-ink-3: rgb(15 36 45 / 0.76);
+  --glass-hover: rgb(18 58 74 / 0.065);
+  --glass-on: rgb(255 255 255 / 0.92);
+  --glass-new: #12609a;
+  --glass-bad: #9c2a1b;
+  --glass-lamp: #8a5200;
+  --glass-well: rgb(18 58 74 / 0.06);
+  --lit: linear-gradient(180deg, #fffaf0, #fff1d9);
+  --lit-edge: #fff;
+  --lit-shade: 0 1px 2px rgb(90 60 10 / 0.1), 0 14px 30px -14px rgb(90 60 10 / 0.38);
+  --lit-ink: #2d1d07;
+  --lit-ink-2: #654a20;
+  --lit-lamp: #8a5200;
+  --lit-hover: rgb(150 95 10 / 0.07);
+  --lit-on: rgb(150 95 10 / 0.12);
+  --lit-well: rgb(176 38 24 / 0.1);
+}
+
+html[data-theme-id="native-glass"].dark {
+  --glass-scene: url("./art/dusk.webp");
+  --glass-scene-deep: url("./art/dusk-deep.webp");
+  --glass-veil: linear-gradient(rgb(8 22 29 / 0.56), rgb(8 23 30 / 0.62) 40%);
+  --glass-tint: rgb(31 55 65 / 0.62);
+  --glass-solid: #1b323c;
+  --glass-edge: rgb(255 255 255 / 0.13);
+  --glass-line: rgb(255 255 255 / 0.06);
+  --glass-sheen: rgb(255 255 255 / 0.07);
+  --glass-shade: 0 1px 1px rgb(0 0 0 / 0.18), 0 22px 56px -16px rgb(0 0 0 / 0.6);
+  --glass-ink: #eef3f4;
+  --glass-ink-2: rgb(232 240 243 / 0.86);
+  --glass-ink-3: rgb(226 237 241 / 0.78);
+  --glass-hover: rgb(255 255 255 / 0.075);
+  --glass-on: rgb(255 255 255 / 0.15);
+  --glass-new: #93cdf3;
+  --glass-bad: #ffb4a4;
+  --glass-lamp: #ffd193;
+  --glass-well: rgb(1 8 12 / 0.4);
+  --lit: linear-gradient(176deg, #5d4845, #7a5035 58%, #87542c);
+  --lit-edge: rgb(255 226 190 / 0.4);
+  --lit-shade: 0 14px 34px -12px rgb(0 0 0 / 0.55);
+  --lit-ink: #fff4e4;
+  --lit-ink-2: #ffe9cc;
+  --lit-lamp: #ffd193;
+  --lit-hover: rgb(255 232 200 / 0.07);
+  --lit-on: rgb(255 232 200 / 0.13);
+  --lit-well: rgb(24 12 4 / 0.52);
+}
+
+/* The backdrop, out of focus behind whatever is open. T3 sets the page's color inline. */
+html[data-theme-id="native-glass"] body {
+  background: transparent !important;
+}
+html[data-theme-id="native-glass"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    var(--glass-veil),
+    var(--glass-scene-deep) center / cover no-repeat;
+}
+html[data-theme-id="native-glass"]
+  :is(
+    main[data-slot="sidebar-inset"],
+    [data-workspace-area="conversation"],
+    .captains-see-through
+  ) {
+  background: transparent;
+}
+
+html[data-theme-id="native-glass"] [data-chat-header] {
+  background: transparent;
+}
+html[data-theme-id="native-glass"]
+  :is([data-app-sidebar], [data-app-sidebar] > [data-slot="sidebar-inner"]) {
+  border-color: transparent;
+  background: transparent;
+}
+
+.captains-glass {
+  background: var(--glass-solid);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+}
+html[data-theme-id="native-glass"] .captains-glass {
+  background:
+    linear-gradient(170deg, var(--glass-sheen), transparent 32%),
+    linear-gradient(var(--glass-tint), var(--glass-tint)),
+    var(--glass-scene-deep) center / cover no-repeat fixed;
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    inset 0 0 0 1px var(--glass-line),
+    var(--glass-shade);
+}
+/* Solid glass: when the user asks for no transparency, and in the phone's sliding sheet, whose
+   transform would unpin the backdrop. */
+html[data-theme-id="native-glass"] :is([data-mobile="true"] .captains-glass),
+html[data-theme-id="native-glass"][style*="--glass-backdrop-filter: none"] .captains-glass {
+  background: linear-gradient(170deg, var(--glass-sheen), transparent 32%), var(--glass-solid);
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-theme-id="native-glass"] .captains-glass {
+    background: linear-gradient(170deg, var(--glass-sheen), transparent 32%), var(--glass-solid);
+  }
+}
+
+/* Amber, for what needs the user. Everything drawn on it uses the same names as on glass. */
+.captains-lit {
+  --glass-ink: var(--lit-ink);
+  --glass-ink-2: var(--lit-ink-2);
+  --glass-ink-3: var(--lit-ink-2);
+  --glass-lamp: var(--lit-lamp);
+  --glass-hover: var(--lit-hover);
+  --glass-on: var(--lit-on);
+  --glass-well: var(--lit-well);
+  color: var(--lit-ink);
+  background: var(--lit);
+  box-shadow:
+    inset 0 1px 0 var(--lit-edge),
+    var(--lit-shade);
+}

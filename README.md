@@ -132,6 +132,16 @@ When you pick **Plan** under **Autonomy**, the composer shows **Plan** next to t
 
 Approvals name the agent that asks, and the provider gets the Droid icon. Names, models, waiting agents and documents come from a small status file the bridge writes on the machine it runs on. With an older bridge, the card shows what T3 Code knows by itself.
 
+## Native glass look
+
+On T3 Code 0.1.18, this frontend starts in a look of its own, called **Native glass**: panels of tinted glass over a soft landscape, in dark and light. It follows your Mac's appearance until you choose dark or light in **Settings → Appearance**.
+
+You can pick any other theme there. This frontend remembers its own choice, so the theme you picked for T3 Code's bundled interface is still there when you go back to it. If you used Moonlight with an earlier build, pick it once more.
+
+The panels don't blur anything while you scroll. They show a picture that was blurred beforehand, which costs less to draw. With **Reduce transparency** on, they are solid.
+
+Other versions of T3 Code keep its own look until this one is adapted to them.
+
 ## The dithered planet
 
 That's a theme called **Moonlight**. The installer adds it for you. It works without Captains too: to get only the theme, copy it over, then pick it in Settings → Appearance.
