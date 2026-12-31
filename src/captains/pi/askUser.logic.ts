@@ -33,7 +33,7 @@ export type AskAnswer =
 
 export type HeldAnswers = Readonly<Record<string, ReadonlyArray<AskAnswer | undefined>>>;
 
-type Stage = "select" | "toggle" | "typed" | "text" | "custom";
+type Stage = "select" | "toggle" | "numbered" | "typed" | "text" | "custom";
 
 export interface AskReply {
   readonly value: string;
@@ -46,6 +46,8 @@ const CHECKED = "\u2611 ";
 const UNCHECKED = "\u2610 ";
 const TYPED_SUFFIX = " Options (select one or more):";
 const TOGGLE_SUFFIX = " Select one or more, then choose Done.";
+// What ask_user sends inside T3. Its hint about custom text may follow.
+const NUMBERED_SUFFIX = " Pick one or type option numbers separated by commas (1, 2).";
 const OPTION_PREFIX = "pi-option:";
 const QUESTION_PREFIX = "pi-question:";
 
@@ -120,8 +122,12 @@ function stageOf(call: AskCall, index: number, dialog: Dialog): Stage | null {
       ? "select"
       : entry.allowMultiple && dialog.title === title + TOGGLE_SUFFIX
         ? "toggle"
-        : null;
-  const offered = dialog.choices.filter((choice) => !isExtraChoice(choice)).map(unmarked);
+        : entry.allowMultiple && dialog.title.startsWith(title + NUMBERED_SUFFIX)
+          ? "numbered"
+          : null;
+  const offered = dialog.choices
+    .filter((choice) => !isExtraChoice(choice))
+    .map((choice) => (stage === "numbered" ? choice.replace(/^\d+\. /u, "") : unmarked(choice)));
   const matches =
     offered.length === entry.options.length &&
     entry.options.every((option, at) => squash(offered[at]!).startsWith(squash(option.title)));
@@ -162,7 +168,9 @@ type FoundDialog = NonNullable<ReturnType<typeof findDialog>>;
 function replyTo({ call, index, stage, dialog }: FoundDialog, answer: AskAnswer): AskReply | null {
   const choices = dialog.choices ?? [];
   if ("text" in answer) {
-    if (dialog.choices === null) return { value: answer.text, attachments: answer.attachments };
+    if (dialog.choices === null || stage === "numbered") {
+      return { value: answer.text, attachments: answer.attachments };
+    }
     // The text follows in the dialog this choice opens.
     const custom = choices.find((choice) => CUSTOM_RESPONSE.test(choice));
     return custom === undefined ? null : { value: custom };
@@ -171,8 +179,11 @@ function replyTo({ call, index, stage, dialog }: FoundDialog, answer: AskAnswer)
     const titles = answer.selected.map((at) => call.questions[index]!.options[at]?.title);
     return { value: titles.join(", ") };
   }
+  if (stage === "numbered" && answer.selected.length > 1) {
+    return { value: answer.selected.map((at) => at + 1).join(", ") };
+  }
   const offered = choices.filter((choice) => !isExtraChoice(choice));
-  if (stage === "select") {
+  if (stage === "select" || stage === "numbered") {
     const choice = offered[answer.selected[0] ?? -1];
     return choice === undefined ? null : { value: choice };
   }
