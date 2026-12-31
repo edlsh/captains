@@ -180,7 +180,9 @@ html[data-theme-id="native-glass"][style*="--glass-backdrop-filter: none"] .capt
   initial-value: 0px;
 }
 .captains-glide {
-  overflow: auto hidden;
+  /* Scrolled only from slidingText.ts. As a real scroll area, every title costs the browser a
+     layer to rebuild on each frame of any scrolling, which doubled the work of a long list. */
+  overflow: hidden;
   white-space: nowrap;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
@@ -202,6 +204,11 @@ html[data-theme-id="native-glass"][style*="--glass-backdrop-filter: none"] .capt
     #000 calc(100% - var(--glide-fade-end)),
     transparent 100%
   );
+}
+@media (pointer: coarse) {
+  .captains-glide {
+    overflow: auto hidden;
+  }
 }
 .captains-glide::-webkit-scrollbar {
   display: none;
