@@ -12,11 +12,11 @@ import { deriveTimelineEntriesFromVisibleTurnItems } from "../../../session-logi
 import { resolveExternalWebLinkHref } from "../../chat/externalLinkContextMenu";
 import { workEntryDisplayLabel } from "../../chat/MessagesTimeline.logic";
 import type { OrchestrationV2ProjectedTurnItem, OrchestrationV2TurnItem } from "../contracts";
+import { isDroidScript } from "../droidItems";
 import { nestScriptCalls, scriptTitle } from "../pi/pi.logic";
 import {
   commandOutputView,
   droidItemFetches,
-  isDroidScript,
   isWorkstreamsProvider,
   nativeItem,
   nativeRows,
