@@ -167,3 +167,65 @@ html[data-theme-id="native-glass"][style*="--glass-backdrop-filter: none"] .capt
     inset 0 1px 0 var(--lit-edge),
     var(--lit-shade);
 }
+
+/* Text that slides sideways instead of being cut off. */
+@property --glide-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --glide-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.captains-glide {
+  /* Scrolled only from slidingText.ts. As a real scroll area, every title costs the browser a
+     layer to rebuild on each frame of any scrolling, which doubled the work of a long list. */
+  overflow: hidden;
+  white-space: nowrap;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--glide-fade-start),
+    #000 calc(100% - var(--glide-fade-end)),
+    transparent 100%
+  );
+  animation: captains-glide-fade linear both;
+  animation-timeline: scroll(self inline);
+}
+.captains-glide:dir(rtl) {
+  mask-image: linear-gradient(
+    to left,
+    transparent 0,
+    #000 var(--glide-fade-start),
+    #000 calc(100% - var(--glide-fade-end)),
+    transparent 100%
+  );
+}
+@media (pointer: coarse) {
+  .captains-glide {
+    overflow: auto hidden;
+  }
+}
+.captains-glide::-webkit-scrollbar {
+  display: none;
+}
+/* Text that fits has nothing to scroll, so this never runs and no edge fades. */
+@keyframes captains-glide-fade {
+  0% {
+    --glide-fade-start: 0px;
+    --glide-fade-end: 30px;
+  }
+  15%,
+  85% {
+    --glide-fade-start: 22px;
+    --glide-fade-end: 30px;
+  }
+  100% {
+    --glide-fade-start: 22px;
+    --glide-fade-end: 0px;
+  }
+}
