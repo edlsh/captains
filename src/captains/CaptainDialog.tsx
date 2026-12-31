@@ -52,6 +52,7 @@ import {
 import { PixelAvatar, spriteFor } from "./PixelAvatar";
 import { isRoutineValid, RoutineFields, useScheduleLabel } from "./RoutineFields";
 import { DEFAULT_ROUTINE, type RoutineDraft, routineSchedule } from "./routines";
+import { pinnedPlaceLabel, useSidebarOptions } from "./sidebarOptions";
 import { LOOK_COLORS, SPRITES } from "./sprites";
 import { type Starter, STARTERS } from "./starters";
 import { useCaptainActions } from "./useCaptainActions";
@@ -156,6 +157,7 @@ export function CaptainDialog(props: {
   const environments = useEnvironments().environments.filter(
     (entry) => entry.connection.phase === "connected" && entry.serverConfig !== null,
   );
+  const { options } = useSidebarOptions();
   const [environmentId, setEnvironmentId] = useState(props.initialEnvironmentId);
   const environment =
     environments.find((entry) => entry.environmentId === environmentId) ?? environments[0];
@@ -289,7 +291,7 @@ export function CaptainDialog(props: {
 
   const placeLabel = (value: string) =>
     value === PLACE_TILE
-      ? "Top, as a big tile"
+      ? pinnedPlaceLabel(options)
       : value === PLACE_ROW
         ? "Top, as a row"
         : value.slice(IN_SECTION.length);

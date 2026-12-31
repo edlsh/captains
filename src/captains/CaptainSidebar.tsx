@@ -79,7 +79,13 @@ import {
   useSidebarDrag,
 } from "./sidebarDrag";
 import { isGlassLayout } from "./glassLayout";
-import { type ArrangedSidebar, type RowStyle, useSidebarOptions } from "./sidebarOptions";
+import {
+  type ArrangedSidebar,
+  captainsStandBelow,
+  pinnedPlaceLabel,
+  type RowStyle,
+  useSidebarOptions,
+} from "./sidebarOptions";
 import { LOOK_COLORS } from "./sprites";
 import { useCaptainActions } from "./useCaptainActions";
 
@@ -346,7 +352,7 @@ export function useCaptainSidebar(props: CaptainSidebarProps) {
         label: "Show in",
         separatorBefore: true,
         children: [
-          { id: "tile", label: "Top, as a big tile", checked: captain.tile },
+          { id: "tile", label: pinnedPlaceLabel(options), checked: captain.tile },
           {
             id: "row",
             label: "Top, as a row",
@@ -567,7 +573,7 @@ export function useCaptainSidebar(props: CaptainSidebarProps) {
       case "new-section":
         return "Start a new section";
       case "tiles":
-        return "Pin at the top";
+        return captainsStandBelow(options) ? "Stand here" : "Pin at the top";
       case "top":
         return "Show as a row";
       case "section-place":

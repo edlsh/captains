@@ -71,6 +71,13 @@ export function withKeyRenamed(
   return moved ? { ...rest, [to]: moved } : prefs;
 }
 
+/** Whether pinned captains stand on the panel at the bottom, and not at the top of the list. */
+export const captainsStandBelow = (options: Pick<SidebarOptions, "captains">) =>
+  isGlassLayout && options.captains !== "list";
+
+export const pinnedPlaceLabel = (options: Pick<SidebarOptions, "captains">) =>
+  captainsStandBelow(options) ? "Bottom, above Working" : "Top, as a big tile";
+
 /** Looks and order are this device's own; what is in a section syncs with its threads. */
 export function useSidebarOptions() {
   const [options, setOptions] = useLocalStorage(
@@ -134,7 +141,7 @@ export function useSidebarArrangement(partition: SidebarPartition, routeThreadKe
     captain.workers.length > 0 && isCrewOpen(crewChoices, captain.key, opensItself(captain));
   const arrangement = arrangeSidebar(partition, {
     hasDock: isGlassLayout,
-    docksTiles: isGlassLayout && options.captains !== "list",
+    docksTiles: captainsStandBelow(options),
     openKey: routeThreadKey,
     sort: options.sort,
     sectionOrder: order,
