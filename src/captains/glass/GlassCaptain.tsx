@@ -21,20 +21,28 @@ import { GlassProject, GlassRowEnd, glassRowClassName, NeedReason } from "./Glas
 /** The few words under a captain: what the user most needs to know about it now. */
 function useCaptainNote(captain: Captain) {
   const { captainPresence, presenceOf, routines, now } = useGlassSidebar().parts;
-  const isWaiting = captainPresence(captain) === "attention";
+  const presence = captainPresence(captain);
   const running = [captain.thread, ...captain.workers].filter(
     (thread) => presenceOf(thread) === "working",
   ).length;
   const next = nextRun(routinesOf(routines, captain.thread));
   return {
-    isWaiting,
-    note: isWaiting
-      ? "needs you"
-      : running > 0
-        ? `${running} working`
-        : next
-          ? nextRunLabel(next, now)
-          : "idle",
+    note:
+      presence === "attention"
+        ? "needs you"
+        : running > 0
+          ? `${running} working`
+          : presence === "unread"
+            ? "new reply"
+            : next
+              ? nextRunLabel(next, now)
+              : "idle",
+    noteClassName:
+      presence === "attention"
+        ? "font-semibold text-(--glass-lamp)"
+        : presence === "unread"
+          ? "font-semibold text-(--glass-new)"
+          : "text-(--glass-ink-3)",
   };
 }
 
@@ -42,7 +50,7 @@ function useCaptainNote(captain: Captain) {
 export function DockCaptain({ captain }: { readonly captain: Captain }) {
   const { parts, props } = useGlassSidebar();
   const { options } = useSidebarOptions();
-  const { note, isWaiting } = useCaptainNote(captain);
+  const { note, noteClassName } = useCaptainNote(captain);
   // The card opens beside the sidebar. Beside the captain, it would cover the next one.
   const [cardOffset, setCardOffset] = useState(4);
   const { thread } = captain;
@@ -111,10 +119,7 @@ export function DockCaptain({ captain }: { readonly captain: Captain }) {
           </span>
           {isSmall ? null : (
             <span
-              className={cn(
-                "max-w-full truncate text-[11px]/3.5 tabular-nums",
-                isWaiting ? "font-semibold text-(--glass-lamp)" : "text-(--glass-ink-3)",
-              )}
+              className={cn("max-w-full truncate text-[11px]/3.5 tabular-nums", noteClassName)}
             >
               {jump ?? note}
             </span>
@@ -129,7 +134,7 @@ export function DockCaptain({ captain }: { readonly captain: Captain }) {
 export function GlassCaptainRow({ captain }: { readonly captain: Captain }) {
   const gt = useGT();
   const { parts, props } = useGlassSidebar();
-  const { note, isWaiting } = useCaptainNote(captain);
+  const { note, noteClassName } = useCaptainNote(captain);
   const { options } = useSidebarOptions();
   const { thread } = captain;
   const isActive = captain.key === props.routeThreadKey;
@@ -174,12 +179,7 @@ export function GlassCaptainRow({ captain }: { readonly captain: Captain }) {
             {thread.title}
           </Glide>
           <GlassProject name={parts.about(captain)} />
-          <span
-            className={cn(
-              "shrink-0 text-[13px] tabular-nums",
-              isWaiting ? "font-semibold text-(--glass-lamp)" : "text-(--glass-ink-3)",
-            )}
-          >
+          <span className={cn("shrink-0 text-[13px] tabular-nums", noteClassName)}>
             {props.jumpLabels?.get(captain.key) ?? note}
           </span>
         </ThreadHoverCardTrigger>
