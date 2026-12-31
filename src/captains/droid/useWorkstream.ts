@@ -12,16 +12,17 @@ import * as Atom from "effect/reactivity/Atom";
 
 import { connectionAtomRuntime } from "../../../connection/runtime";
 import type { TaskListPlan } from "../../../session-logic";
-import { useThreadStructureValue } from "../../../state/entities";
+import { useQuietThreadShellSelector, useThreadStructureValue } from "../../../state/entities";
 import { useEnvironmentQueryData } from "../../../state/query";
 import { providersIgnoringCheckedAtAtom } from "../../../state/server";
 import { useEnvironmentScope } from "../../../state/session";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "../contracts";
+import type { EnvironmentId, ModelSelection, ScopedThreadRef, ThreadId } from "../contracts";
 import { isWorkstreamsProvider } from "./rows.logic";
 import {
   currentAgentName,
   parseStatus,
   selectWorkstreamThread,
+  showsPlan,
   workstreamAgents,
   workstreamDocuments,
   workstreamTaskList,
@@ -142,6 +143,16 @@ export function useWorkstream(ref: ScopedThreadRef | null): Workstream | null {
     canCompact: canOperate && offersCompact,
     nameOf: (childThreadId, title) => currentAgentName(thread, status, childThreadId, title),
   };
+}
+
+const isKnownThread = (shell: object | null) => shell !== null;
+
+/** Whether the composer says Plan for this selection; `ref` is null for a thread not yet started. */
+export function useShowsPlan(ref: ScopedThreadRef | null, selection: ModelSelection): boolean {
+  // The server has no details yet of a thread that is still being created.
+  const isKnown = useQuietThreadShellSelector(ref, isKnownThread);
+  const { thread, status } = useWorkstreamStatus(isKnown ? ref : null);
+  return showsPlan(selection, thread, status);
 }
 
 /** The current name of an agent T3 shows as `title`, or null to keep that title. */

@@ -2,6 +2,7 @@ import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
+import type { ModelSelection } from "../contracts";
 import {
   agentsHeading,
   currentAgentName,
@@ -9,8 +10,8 @@ import {
   nameAgentTasks,
   nameApprovals,
   parseStatus,
-  picksPlan,
   selectWorkstreamThread,
+  showsPlan,
   workstreamAgents,
   workstreamDocuments,
   workstreamTaskList,
@@ -394,16 +395,49 @@ describe("nameAgentTasks", () => {
   });
 });
 
-describe("picksPlan", () => {
-  it("is true only for the user's own pick of Plan", () => {
-    const pick = (value: string) => [
-      { id: "effort", value: "high" },
-      { id: "autonomy", value },
-    ];
-    expect(picksPlan(pick("plan"))).toBe(true);
-    // What the bridge reports once Plan is on.
-    expect(picksPlan(pick("plan-on"))).toBe(false);
-    expect(picksPlan(undefined)).toBe(false);
+describe("showsPlan", () => {
+  const selection = (autonomy?: string, instanceId = "droid") =>
+    ({
+      instanceId,
+      model: "opus",
+      ...(autonomy === undefined
+        ? {}
+        : {
+            options: [
+              { id: "effort", value: "high" },
+              { id: "autonomy", value: autonomy },
+            ],
+          }),
+    }) as unknown as ModelSelection;
+
+  it("follows the pick where the file says nothing", () => {
+    for (const file of [null, status()]) {
+      expect(showsPlan(selection("plan"), select(), file)).toBe(true);
+      expect(showsPlan(selection("high"), select(), file)).toBe(false);
+      expect(showsPlan(selection(), select(), file)).toBe(false);
+    }
+    // A new thread that starts with the last pick.
+    expect(showsPlan(selection("plan"), null, null)).toBe(true);
+  });
+
+  it("stays while Plan holds the thread, whatever T3 has as the pick", () => {
+    const held = status({ plan: true });
+    for (const pick of ["keep", "high", undefined]) {
+      expect(showsPlan(selection(pick), select(), held)).toBe(true);
+    }
+    expect(showsPlan(selection("high"), select(), status({ plan: true, attached: false }))).toBe(
+      true,
+    );
+  });
+
+  it("goes when the next message goes to another provider", () => {
+    expect(showsPlan(selection("high", "other"), select(), status({ plan: true }))).toBe(false);
+  });
+
+  it("takes only a real yes from the file", () => {
+    for (const plan of ["true", 1, null, false]) {
+      expect(showsPlan(selection("high"), select(), status({ plan }))).toBe(false);
+    }
   });
 });
 

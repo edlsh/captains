@@ -128,9 +128,9 @@ In threads run by the [Droid Workstreams bridge](https://github.com/edlsh/t3-dro
 
 The timeline, the agents panel, the line above the composer and an open agent's heading show an agent's new name after a rename. If you rename the agent's thread in T3 Code yourself, your name stays.
 
-When you pick **Plan** under **Autonomy**, the composer shows **Plan** next to the model. Without a default model in T3 Code's settings, new threads start with your last pick, so the label also tells you when a new thread starts in Plan.
+When you pick **Plan** under **Autonomy**, the composer shows **Plan** next to the model for as long as Plan is on. If you then pick a level such as **High**, the label goes with your next message, because that message ends Plan. Without a default model in T3 Code's settings, new threads start with your last pick, so the label also tells you when a new thread starts in Plan.
 
-Approvals name the agent that asks, and the provider gets the Droid icon. Names, models, waiting agents and documents come from a small status file the bridge writes on the machine it runs on. With an older bridge, the card shows what T3 Code knows by itself.
+Approvals name the agent that asks, and the provider gets the Droid icon. Names, models, waiting agents, documents and whether Plan is still on come from a small status file the bridge writes on the machine it runs on. With an older bridge, the card shows what T3 Code knows by itself, and the label follows only your pick.
 
 ## The dithered planet
 

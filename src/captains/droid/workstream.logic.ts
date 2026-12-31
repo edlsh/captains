@@ -173,6 +173,8 @@ export interface ReviewRequest {
 
 export interface WorkstreamStatus {
   readonly attached: boolean;
+  /** Whether Plan holds the orchestrator and its agents. */
+  readonly plan: boolean;
   readonly updatedAt: number;
   readonly docsRoot: string | null;
   readonly agents: ReadonlyArray<StatusAgent>;
@@ -214,6 +216,7 @@ export function parseStatus(contents: string | null): WorkstreamStatus | null {
   const docsRoot = text(file.docsRoot);
   return {
     attached: file.attached === true,
+    plan: file.plan === true,
     updatedAt: typeof file.updatedAt === "number" ? file.updatedAt : 0,
     docsRoot: docsRoot !== null && /^(\/|[a-z]:[\\/])/i.test(docsRoot) ? docsRoot : null,
     agents: records(file.agents).flatMap((agent) => {
@@ -509,9 +512,15 @@ export function nameAgentTasks<
 }
 
 /**
- * Whether the thread's own pick is Plan. The bridge never reports Plan as the current value, so the
- * pick T3 stored is the only thing that says it.
+ * Whether the composer says Plan: the user picked it, or Plan still holds the thread. T3 can replace
+ * the pick while Plan stays on, and a level picked to end Plan reaches Droid only with a message.
  */
-export function picksPlan(options: ModelSelection["options"]): boolean {
-  return options?.some(({ id, value }) => id === "autonomy" && value === "plan") ?? false;
+export function showsPlan(
+  selection: ModelSelection,
+  thread: Pick<WorkstreamThread, "instanceId"> | null,
+  status: Pick<WorkstreamStatus, "plan"> | null,
+): boolean {
+  const picked = selection.options?.some(({ id, value }) => id === "autonomy" && value === "plan");
+  // Another provider picked for the next message does not take Plan over.
+  return picked === true || (thread?.instanceId === selection.instanceId && status?.plan === true);
 }
