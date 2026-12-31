@@ -36,7 +36,7 @@ import { TurnItemDetailStatus } from "../../chat/V2ItemInspector";
 import { WorkLogDetails, WorkLogRow } from "../../chat/WorkLog";
 import { RenderErrorBoundary } from "../../RenderErrorBoundary";
 import { InlineButton } from "../../ui/button";
-import { droidRowLabel } from "../droid/rows.logic";
+import { droidRowLabel } from "../droidItems";
 import { browseCallLabel } from "./browse.logic";
 import {
   callName,

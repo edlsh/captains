@@ -9,10 +9,8 @@ import {
   type OrchestrationV2TurnItem,
   PlanId,
 } from "../contracts";
-
-// Not Pi's copy: Pi's script view asks this file which scripts are Droid's.
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+import { SCRIPT_TOOL, droidItems, isDroidScript } from "../droidItems";
+import { isRecord } from "../pi/pi.logic";
 
 type Item = OrchestrationV2TurnItem;
 type ItemOf<Type extends Item["type"]> = Extract<Item, { readonly type: Type }>;
@@ -402,9 +400,6 @@ function todoList(item: Tool, todos: string): Item {
   };
 }
 
-/** Pi's view draws scripts by this name, with their code, calls and output. */
-const SCRIPT_TOOL = "codemode";
-
 function script(item: Tool, code: string, title?: string): Item {
   const shown = title ?? /^\s*\/\/ *(?:@script: *)?(?!@)(\S.*)$/m.exec(code)?.[1];
   return named(item, SCRIPT_TOOL, { ...(shown === undefined ? {} : { title: shown }), code });
@@ -542,7 +537,6 @@ function convertTool(item: Tool, toolName: string): Item {
 }
 
 const converted = new WeakMap<Item, Item>();
-const droidItems = new WeakSet<Item>();
 
 /**
  * A worker's tool call as the item T3 keeps for Claude and Codex, so T3's own views draw it. The
@@ -583,22 +577,12 @@ export function droidItemFetches(item: Item): boolean | undefined {
   return item.type === "web_search" ? settled(item) : undefined;
 }
 
-/** T3 labels a web search with its query alone, and then finds nothing more to open. */
-export function droidRowLabel(item: Item | undefined): string | undefined {
-  return item?.type === "web_search" && droidItems.has(item)
-    ? (item.title ?? undefined)
-    : undefined;
-}
-
 // Rows
 
 type Row = OrchestrationV2ProjectedTurnItem;
 
 /** Droid's id of the call, which T3 keeps at the end of its own. */
 const callId = (item: Item) => item.nativeItemRef?.nativeId?.split(":tool:").at(-1) ?? null;
-
-export const isDroidScript = (item: Item) =>
-  item.type === "dynamic_tool" && item.toolName === SCRIPT_TOOL && droidItems.has(item);
 
 const convertedRows = new WeakMap<Row, Row>();
 const nestedRows = new WeakMap<Row, Row>();

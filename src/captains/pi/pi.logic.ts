@@ -7,7 +7,7 @@ import {
 } from "../contracts";
 
 import type { TaskListPlan, WorkLogEntry } from "../../../session-logic";
-import { isDroidScript } from "../droid/rows.logic";
+import { isDroidScript } from "../droidItems";
 
 type ToolItem = Extract<OrchestrationV2TurnItem, { readonly type: "dynamic_tool" }>;
 

@@ -175,6 +175,8 @@ Run this again in a day or two to catch up."
   else
     say "The Droid Workstreams details don't fit T3 Code $version yet. Skipping them."
   fi
+  # Nothing uses these files then, and they need parts of T3 that this version lacks.
+  [ -n "$rows$details" ] || rm -r apps/web/src/components/captains/droid
   grep -qx '/dist' .git/info/exclude 2>/dev/null || { mkdir -p .git/info; echo '/dist' >> .git/info/exclude; }
   git add -A apps/web/src
   git -c user.name=captains -c user.email=captains@localhost -c commit.gpgsign=false commit --quiet --no-verify -m "$mark"
