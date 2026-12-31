@@ -142,6 +142,10 @@ Run this again in a day or two to catch up."
     git apply "$patch"
   fi
   cp -R "$here/src/captains" apps/web/src/components/
+  # Before 0.1.18, T3's contracts came from the package root.
+  if grep -q '^ *"\.": ' packages/contracts/package.json; then
+    echo 'export * from "@t3tools/contracts";' > apps/web/src/components/captains/contracts.ts
+  fi
   local pi=""
   for candidate in "$here"/src/pi*.patch; do
     if git apply --check "$candidate" 2>/dev/null; then pi="$candidate"; break; fi

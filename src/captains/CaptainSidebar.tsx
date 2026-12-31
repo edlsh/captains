@@ -9,7 +9,7 @@ import type {
   ScopedProjectRef,
   ScopedThreadRef,
   ThreadGroup,
-} from "@t3tools/contracts";
+} from "./contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { part, plural, useGT } from "gt-react";
 import {

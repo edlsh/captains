@@ -5,7 +5,7 @@ import {
   type ScheduledTask,
   type ScheduledTaskUpsertSchedule,
   scheduledTaskThreadMode,
-} from "@t3tools/contracts";
+} from "./contracts";
 import { AsyncResult } from "effect/reactivity";
 
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";

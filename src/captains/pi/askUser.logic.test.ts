@@ -6,6 +6,7 @@ import {
   formAnswers,
   type HeldAnswers,
   replyToForm,
+  selectPiAsks,
 } from "./askUser.logic";
 
 const CUSTOM = "\u270f\ufe0f Type custom response...";
@@ -72,6 +73,13 @@ const reply = (dialog: never, from: HeldAnswers = held) => {
 };
 
 describe("ask_user form", () => {
+  it("finds the open dialog in the selected parts of a thread", () => {
+    const thread = { ...(projection() as object), thread: { id: "t" } } as never;
+    const dialog = select(TITLES[0]!, ["Stable", "Nightly", CUSTOM]);
+    expect(askView(selectPiAsks(thread)!, dialog, {})?.kind).toBe("form");
+    expect(selectPiAsks(projection(call, "completed"))).toBeNull();
+  });
+
   it("shows every question of the call behind the first dialog", () => {
     const view = askView(projection(), select(TITLES[0]!, ["Stable", "Nightly", CUSTOM]), {});
     if (view?.kind !== "form") throw new Error("expected a form");

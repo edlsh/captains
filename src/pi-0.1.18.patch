@@ -1,0 +1,181 @@
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index c2dc3f3c..783ba932 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -413,6 +413,9 @@ import {
+   WorkspaceTitlebarControls,
+ } from "./chat/PanelLayoutControls";
+ import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
++import { selectPiAsks } from "./captains/pi/askUser.logic";
++import { selectPiTodo } from "./captains/pi/pi.logic";
++import { usePiTaskList } from "./captains/pi/usePiTaskList";
+ import { NoActiveThreadState } from "./NoActiveThreadState";
+ import {
+   offersWorkspaceModes,
+@@ -705,6 +708,11 @@ export default function ChatView(props: ChatViewProps) {
+   });
+   const serverThreadProjection = useThreadOutline(routeThreadDetailRef);
+   const serverProjection = serverThreadProjection?.projection ?? null;
++  const piTaskList = usePiTaskList(
++    environmentId,
++    useThreadStructureValue(embedded ? null : routeThreadDetailRef, selectPiTodo),
++  );
++  const piAsks = useThreadStructureValue(routeThreadDetailRef, selectPiAsks);
+   // Only the shell-less fallback needs these; with a shell, the shell carries them.
+   const fallbackDetailRef = serverThreadShell === null ? routeThreadDetailRef : null;
+   const fallbackUpdatedAt = useThreadUpdatedAt(fallbackDetailRef);
+@@ -1728,6 +1736,7 @@ export default function ChatView(props: ChatViewProps) {
+     activeThreadId,
+     serverProjection,
+     pendingRequests: serverPendingRequests,
++    piAsks,
+     supportsQuestionAttachments,
+     composerDraftTarget,
+     setComposerDraftPrompt,
+@@ -4185,7 +4194,7 @@ export default function ChatView(props: ChatViewProps) {
+     projectId: detailsProjectId,
+     worktreePath: detailsWorktreePath,
+   } = activeThread;
+-  const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
++  const detailsTaskList = embedded ? null : (findLatestTaskList(serverProjection) ?? piTaskList);
+ 
+   const content = (
+     <div
+diff --git a/apps/web/src/components/chat/TimelineWorkGroupRows.tsx b/apps/web/src/components/chat/TimelineWorkGroupRows.tsx
+index d3f2bbd0..40f9de8d 100644
+--- a/apps/web/src/components/chat/TimelineWorkGroupRows.tsx
++++ b/apps/web/src/components/chat/TimelineWorkGroupRows.tsx
+@@ -61,7 +61,6 @@ import {
+   threadReadLabel,
+   ThreadReadLabel,
+   ReasoningTraceContent,
+-  SimpleWorkEntryRow,
+ } from "./TimelineWorkEntryRow";
+ import {
+   sliceThoughtPreviewSource,
+@@ -70,6 +69,7 @@ import {
+ } from "./TimelineWorkEntryRow.logic";
+ import { formatWorkingTimerNow } from "./TimelineWorkGroupRows.logic";
+ import { useMcpServerIcon } from "./McpServerIconsContext";
++import { PiScriptGroup, PiWorkEntryRow } from "../captains/pi/PiWorkEntryRow";
+ 
+ export const WorkGroupSection = memo(function WorkGroupSection({
+   anchorKey,
+@@ -94,20 +94,24 @@ export const WorkGroupSection = memo(function WorkGroupSection({
+   }
+   if (isExpandedToolGroup) {
+     return (
+-      <ExpandedWorkGroupEntries
+-        key={`${routeThreadKey}:${anchorKey}`}
+-        anchorKey={anchorKey}
+-        entries={nonEmptyEntries}
+-        groupedEntries={groupedEntries}
+-        workspaceRoot={workspaceRoot}
+-      />
++      <PiScriptGroup entries={nonEmptyEntries}>
++        {(entries) => (
++          <ExpandedWorkGroupEntries
++            key={`${routeThreadKey}:${anchorKey}`}
++            anchorKey={anchorKey}
++            entries={entries}
++            groupedEntries={groupedEntries}
++            workspaceRoot={workspaceRoot}
++          />
++        )}
++      </PiScriptGroup>
+     );
+   }
+ 
+   return (
+     <section aria-label={gt`Activity`}>
+       {nonEmptyEntries.map((workEntry) => (
+-        <SimpleWorkEntryRow
++        <PiWorkEntryRow
+           key={workEntry.id}
+           workEntry={workEntry}
+           workspaceRoot={workspaceRoot}
+@@ -293,7 +297,7 @@ function ExpandedWorkGroupEntries({
+ 
+   const renderEntry = ({ item }: { item: TimelineWorkEntry }) => (
+     <div className="min-h-7">
+-      <SimpleWorkEntryRow key={item.id} workEntry={item} workspaceRoot={workspaceRoot} />
++      <PiWorkEntryRow key={item.id} workEntry={item} workspaceRoot={workspaceRoot} />
+     </div>
+   );
+ 
+diff --git a/apps/web/src/components/chat/usePendingThreadRequests.ts b/apps/web/src/components/chat/usePendingThreadRequests.ts
+index 80374194..068ba2e5 100644
+--- a/apps/web/src/components/chat/usePendingThreadRequests.ts
++++ b/apps/web/src/components/chat/usePendingThreadRequests.ts
+@@ -68,6 +68,8 @@ import { useAtomCommand } from "../../state/use-atom-command";
+ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+ import { toastManager } from "../ui/toast";
+ 
++import type { AskThread } from "../captains/pi/askUser.logic";
++import { usePiAskForm } from "../captains/pi/usePiAskForm";
+ import type { ChatComposerHandle } from "./ChatComposer";
+ import { returnPreparingComposerImagesFromThread } from "./preparingComposerImages";
+ import { notifyIfDraftWorkPending } from "./pendingDraftWork";
+@@ -283,6 +285,7 @@ export function usePendingThreadRequests(input: {
+   readonly serverProjection: Pick<ThreadStructure, "thread"> | null;
+   /** The thread's pending requests, read apart from `serverProjection` so tool calls leave it be. */
+   readonly pendingRequests: PendingThreadRequests | null;
++  readonly piAsks?: AskThread | null;
+   readonly supportsQuestionAttachments: boolean;
+   readonly composerDraftTarget: ScopedThreadRef | DraftId;
+   readonly setComposerDraftPrompt: (target: ScopedThreadRef | DraftId, prompt: string) => void;
+@@ -296,6 +299,7 @@ export function usePendingThreadRequests(input: {
+     activeThreadId,
+     serverProjection,
+     pendingRequests: threadPendingRequests,
++    piAsks,
+     supportsQuestionAttachments,
+     composerDraftTarget,
+     setComposerDraftPrompt,
+@@ -345,10 +349,15 @@ export function usePendingThreadRequests(input: {
+     pendingRequests.approvals.length === 0
+       ? NO_PENDING_APPROVALS
+       : derivePendingApprovals(pendingRequests.approvals);
+-  const pendingUserInputs =
+-    pendingRequests.userInputs.length === 0
+-      ? NO_PENDING_USER_INPUTS
+-      : derivePendingUserInputs(pendingRequests.userInputs);
++  const { pendingUserInputs, submitPiAskForm } = usePiAskForm({
++    environmentId,
++    projection: piAsks ?? null,
++    pendingUserInputs:
++      pendingRequests.userInputs.length === 0
++        ? NO_PENDING_USER_INPUTS
++        : derivePendingUserInputs(pendingRequests.userInputs),
++    respond: respondToThreadUserInput,
++  });
+   const activePendingUserInput = pendingUserInputs[0] ?? null;
+   const activePendingRequestKey = userInputDraftKey(
+     environmentId,
+@@ -496,18 +505,22 @@ export function usePendingThreadRequests(input: {
+         return;
+       }
+       if (questionDrafts.some(({ target }) => notifyIfDraftWorkPending(target, m))) return;
++      const piForm = submitPiAskForm(requestId, providerAnswers, attachmentsByQuestionId);
+       const result = await respondToThreadUserInput({
+         environmentId,
+         input: {
+           threadId: activeThreadId,
+           requestId,
+-          answers: providerAnswers,
++          ...(piForm?.response ?? {
++            answers: providerAnswers,
++            ...(attachmentsByQuestionId.size > 0
++              ? { attachmentsByQuestionId: Object.fromEntries(attachmentsByQuestionId) }
++              : {}),
++          }),
+           ...questionAnswerModel(pendingInput, serverProjection?.thread.modelSelection, pick),
+-          ...(attachmentsByQuestionId.size > 0
+-            ? { attachmentsByQuestionId: Object.fromEntries(attachmentsByQuestionId) }
+-            : {}),
+         },
+       });
++      if (result._tag === "Failure") piForm?.release();
+       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+         const error = squashAtomCommandFailure(result);
+         setThreadError(

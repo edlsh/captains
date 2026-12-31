@@ -6,7 +6,7 @@ import {
   type ProjectIconColor,
   resolveEnvironmentMachineKind,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "./contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as Equal from "effect/Equal";
 import { useGT } from "gt-react";

@@ -1,4 +1,4 @@
-import type { ScheduledTaskSchedule } from "@t3tools/contracts";
+import type { ScheduledTaskSchedule } from "./contracts";
 import { useMessages } from "gt-react";
 
 import { useClientSettings } from "../../hooks/useSettings";

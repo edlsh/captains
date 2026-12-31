@@ -1,5 +1,5 @@
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
-import type { UserInputAttachments } from "@t3tools/contracts";
+import type { UserInputAttachments } from "../contracts";
 
 import type { PendingUserInput } from "../../../session-logic";
 import { isPiTool, isRecord } from "./pi.logic";
@@ -128,6 +128,10 @@ function stageOf(call: AskCall, index: number, dialog: Dialog): Stage | null {
   return matches ? stage : null;
 }
 
+export type AskThread = Pick<ThreadStructure, "turnItems"> & {
+  readonly thread: Pick<ThreadStructure["thread"], "id">;
+};
+
 function findDialog(projection: Pick<ThreadStructure, "turnItems">, input: PendingUserInput) {
   const dialog = dialogOf(input);
   if (dialog === null) return null;
@@ -141,6 +145,15 @@ function findDialog(projection: Pick<ThreadStructure, "turnItems">, input: Pendi
     }
   }
   return null;
+}
+
+/** The open ask_user calls, for T3 versions that hand out selected parts of a thread. */
+export function selectPiAsks(thread: ThreadStructure | null): AskThread | null {
+  if (thread === null) return null;
+  const turnItems = thread.turnItems.filter(
+    (item) => isPiTool(item, "ask_user") && item.status === "running",
+  );
+  return turnItems.length === 0 ? null : { thread: { id: thread.thread.id }, turnItems };
 }
 
 type FoundDialog = NonNullable<ReturnType<typeof findDialog>>;

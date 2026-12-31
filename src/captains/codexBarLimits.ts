@@ -1,4 +1,4 @@
-import { isProviderDriverKind, type ProviderDriverKind } from "@t3tools/contracts";
+import { isProviderDriverKind, type ProviderDriverKind } from "./contracts";
 import { collectHttpQuotaSources, type LimitAccount } from "@t3tools/shared/usageLimits";
 
 import { PROVIDER_PRESENTATION } from "../usage/usageProviders";

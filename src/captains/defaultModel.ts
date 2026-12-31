@@ -1,4 +1,4 @@
-import type { ModelSelection, ProjectId, ServerSettings } from "@t3tools/contracts";
+import type { ModelSelection, ProjectId, ServerSettings } from "./contracts";
 import {
   resolveProjectSettings,
   type LegacyProjectSettingsFields,

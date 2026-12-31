@@ -1,6 +1,6 @@
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
-import type { EnvironmentId, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { EnvironmentId, OrchestrationV2TurnItem } from "../contracts";
 import { useState } from "react";
 
 import type { TaskListPlan } from "../../../session-logic";
@@ -10,7 +10,7 @@ import { latestTodoCall, runIsLive, todoTaskList } from "./pi.logic";
 /** The todo list of a Pi thread. T3 sends tool output on request, so the newest one is fetched. */
 export function usePiTaskList(
   environmentId: EnvironmentId,
-  projection: ThreadStructure | null,
+  projection: Pick<ThreadStructure, "runs" | "visibleTurnItems"> | null,
 ): TaskListPlan | null {
   const call = latestTodoCall(projection);
   const detail = useTurnItemDetail(
