@@ -110,6 +110,12 @@ When Pi asks several questions with `ask_user`, they come as one form. Without C
 
 Pi's todo list shows in the thread details card, and model calls show inside scripts, when Pi has the `pi-t3` extension. The card hides tasks by default: turn on **Settings → Appearance → Thread details → Agent tasks**. With a recent `pi-t3` extension, expand `codemode` on your phone for a status strip and call timings, or a plain text summary on clients without image support. Captains shows the interactive nested calls instead.
 
+## Droid Workstreams rows
+
+In [Droid Workstreams](https://github.com/edlsh/t3-droid-workstreams) threads, a worker's tool calls look like Claude's and Codex's. Edits open as diffs, commands show their output and exit code, reads show the file, and searches list their matches. A script is one row that opens to its code, its calls and its output. Older threads get this too.
+
+This needs T3 Code 0.1.18. Without Captains, T3 Code shows the same calls as plain text rows. Workers' thinking isn't shown either way, because T3 Code's server doesn't pass it on. Shared guest pages and threads on a linked computer keep the plain rows.
+
 ## The dithered planet
 
 That's a theme called **Moonlight**. The installer adds it for you. It works without Captains too: to get only the theme, copy it over, then pick it in Settings → Appearance.

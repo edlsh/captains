@@ -36,6 +36,7 @@ import { TurnItemDetailStatus } from "../../chat/V2ItemInspector";
 import { WorkLogDetails, WorkLogRow } from "../../chat/WorkLog";
 import { RenderErrorBoundary } from "../../RenderErrorBoundary";
 import { InlineButton } from "../../ui/button";
+import { droidRowLabel } from "../droid/rows.logic";
 import { browseCallLabel } from "./browse.logic";
 import {
   callName,
@@ -73,7 +74,8 @@ export function PiWorkEntryRow(props: ComponentProps<typeof SimpleWorkEntryRow>)
   const script = scriptItem(props.workEntry);
   if (script) return <ScriptRow {...props} script={script} />;
   const item = props.workEntry.projectedItem?.item;
-  const label = props.displayLabel ?? todoCallLabel(item) ?? browseCallLabel(item);
+  const label =
+    props.displayLabel ?? todoCallLabel(item) ?? browseCallLabel(item) ?? droidRowLabel(item);
   return <SimpleWorkEntryRow {...props} displayLabel={label} />;
 }
 
