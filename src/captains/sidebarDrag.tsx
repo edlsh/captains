@@ -41,6 +41,8 @@ export const DROP = {
   top: "data-drop-top",
   captain: "data-drop-captain",
   threadRows: "data-drop-rows",
+  /** On something in the scrolling list, where the tiles are not in it. */
+  list: "data-drop-list",
 } as const;
 
 export const useSidebarDrag = create<{
@@ -154,9 +156,9 @@ let draggedKeys: ReadonlyArray<string> = [];
 let scrollFrame = 0;
 
 const viewport = () =>
-  document
-    .querySelector(`[${DROP.tiles}]`)
-    ?.closest<HTMLElement>('[data-slot="scroll-area-viewport"]') ?? null;
+  (
+    document.querySelector(`[${DROP.list}]`) ?? document.querySelector(`[${DROP.tiles}]`)
+  )?.closest<HTMLElement>('[data-slot="scroll-area-viewport"]') ?? null;
 
 const EDGE = 48;
 const MAX_STEP = 14;
@@ -169,6 +171,8 @@ function scrollNearEdges() {
   if (item === null || list === null) return;
   const { top, bottom, left, right } = list.getBoundingClientRect();
   if (point.x < left || point.x > right) return;
+  // Over the dock, the pointer is after a captain there, and not after more of the list.
+  if (point.y > bottom && list.querySelector(`[${DROP.list}]`)) return;
   const step =
     point.y < top + EDGE
       ? -Math.min(1, (top + EDGE - point.y) / EDGE)

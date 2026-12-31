@@ -229,3 +229,69 @@ html[data-theme-id="native-glass"][style*="--glass-backdrop-filter: none"] .capt
     --glide-fade-end: 0px;
   }
 }
+
+/* Lists fade only at an end where they go on. */
+.captains-scroll {
+  --list-fade-top: 26px;
+  --list-fade-bottom: 26px;
+}
+.captains-scroll > [data-slot="scroll-area-viewport"] {
+  scroll-padding-block: var(--list-fade-top) var(--list-fade-bottom);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 min(var(--list-fade-top), var(--scroll-area-overflow-y-start, 0px)),
+    #000 calc(100% - min(var(--list-fade-bottom), var(--scroll-area-overflow-y-end, 0px))),
+    transparent 100%
+  );
+}
+/* The button that says who else needs you floats over this end, so the rows clear out for it. */
+.captains-list:has(> [data-needs-you-edge="down"]) > .captains-scroll {
+  --list-fade-bottom: 72px;
+}
+.captains-list:has(> [data-needs-you-edge="up"]) > .captains-scroll {
+  --list-fade-top: 64px;
+}
+.captains-working {
+  --list-fade-top: 20px;
+  --list-fade-bottom: 20px;
+  max-height: max(5.3125rem, 30vh);
+}
+
+/* The captains' feet touch the dock's top edge. */
+.captains-stand {
+  position: relative;
+  display: flex;
+  height: 40px;
+  align-items: flex-end;
+  justify-content: center;
+}
+.captains-stand::after {
+  content: "";
+  position: absolute;
+  inset-inline: 8%;
+  bottom: -4px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(24 54 68 / 0.32), transparent);
+}
+.dark .captains-stand::after {
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.42), transparent);
+}
+
+@media (max-height: 800px) {
+  .captains-working {
+    max-height: 7.8625rem;
+  }
+}
+@media (max-height: 560px) {
+  .captains-working {
+    max-height: 5.7375rem;
+  }
+  .captains-stand-label {
+    display: none;
+  }
+  .captains-crew {
+    padding-bottom: 6px;
+  }
+}
