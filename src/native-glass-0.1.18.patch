@@ -1,0 +1,177 @@
+diff --git a/apps/web/index.html b/apps/web/index.html
+index 1a4a0e5f..b69b2c53 100644
+--- a/apps/web/index.html
++++ b/apps/web/index.html
+@@ -18,7 +18,7 @@
+         const ENVIRONMENT_THEMES_STORAGE_KEY = "t3code:environment-themes:v1";
+         const THEME_FOLLOW_SYSTEM_STORAGE_KEY = "t3code:theme-follow-system";
+         const THEME_APPEARANCE_MODE_STORAGE_KEY = "t3code:theme-appearance-mode";
+-        const THEME_HALVES_STORAGE_KEY = "t3code:theme-halves:v1";
++        const THEME_HALVES_STORAGE_KEY = "t3code:captains:theme-halves:v1";
+         const SPLASH_COLORS = {
+           light: {
+             background: "#ffffff",
+@@ -52,6 +52,20 @@
+         // Keep this small boot-time copy in sync with the built-in palettes so
+         // the selected theme is visible before the app has mounted.
+         const BUILT_IN_THEME_PALETTES = {
++          "native-glass": {
++            light: {
++              background: "#e4edec",
++              foreground: "#0f242d",
++              accent: "#12609a",
++              chrome: "#e4edec",
++            },
++            dark: {
++              background: "#0c252e",
++              foreground: "#eef3f4",
++              accent: "#93cdf3",
++              chrome: "#0c252e",
++            },
++          },
+           "t3-chat": {
+             light: {
+               background: "oklch(0.982446 0.010114 325.653)",
+@@ -219,7 +233,8 @@
+         };
+ 
+         try {
+-          const storedTheme = window.localStorage.getItem("t3code:theme");
++          const storedTheme =
++            window.localStorage.getItem("t3code:captains:theme:v1") ?? "native-glass";
+           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+           const LEGACY_THEME_IDS = {
+             "t3-chat-dark": "t3-chat",
+@@ -262,7 +277,7 @@
+               ? "system"
+               : storedFollowSystem === "false"
+                 ? preferenceMode
+-                : theme === "system"
++                : theme === "system" || theme === "native-glass"
+                   ? "system"
+                   : preferenceMode;
+           // A valid mix half for the wanted appearance takes over: it decides
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index 717a9bac..011f3bde 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -4205,7 +4205,7 @@ export default function ChatView(props: ChatViewProps) {
+   const content = (
+     <div
+       ref={setWorkspaceLayoutElement}
+-      className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
++      className="captains-see-through relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
+     >
+       {embedded ? null : (
+         <DeviceSetupDialogHost threadKey={activeThreadKey} threadRef={activeThreadRef} />
+diff --git a/apps/web/src/components/settings/ThemeSettings.tsx b/apps/web/src/components/settings/ThemeSettings.tsx
+index 192817c0..3f76b805 100644
+--- a/apps/web/src/components/settings/ThemeSettings.tsx
++++ b/apps/web/src/components/settings/ThemeSettings.tsx
+@@ -44,6 +44,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+ import { ThemeImportDialog } from "./ThemeImportDialog";
+ import { useSearchableSetting } from "./settingsSearch";
+ import { useThemeEditorStore } from "./themeEditorStore";
++import { NATIVE_GLASS_THEME } from "../captains/glass/theme";
+ import {
+   STANDARD_THEME_CARDS,
+   getThemeCardDefinition,
+@@ -57,6 +58,7 @@ import { ThemeWireframe } from "./ThemeWireframe";
+ import { T, useGT, plural, part } from "gt-react";
+ 
+ const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
++  NATIVE_GLASS_THEME,
+   T3_CHAT_THEME,
+   GROVE_THEME,
+   OCEAN_THEME,
+diff --git a/apps/web/src/hooks/useTheme.ts b/apps/web/src/hooks/useTheme.ts
+index 42b1c53a..672cc8b5 100644
+--- a/apps/web/src/hooks/useTheme.ts
++++ b/apps/web/src/hooks/useTheme.ts
+@@ -3,6 +3,10 @@ import type { DesktopBridge } from "@t3tools/contracts/ipc";
+ import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
+ import * as Schema from "effect/Schema";
+ import { useSyncExternalStore } from "react";
++import {
++  CAPTAINS_THEME_STORAGE_KEY,
++  NATIVE_GLASS_THEME_ID,
++} from "../components/captains/glass/theme";
+ import {
+   applyThemePalette,
+   CUSTOM_THEMES_STORAGE_KEY,
+@@ -38,7 +42,7 @@ type ThemeSnapshot = {
+ 
+ type DesktopThemeBridge = Pick<DesktopBridge, "setTheme">;
+ 
+-const STORAGE_KEY = "t3code:theme";
++const STORAGE_KEY = CAPTAINS_THEME_STORAGE_KEY;
+ const MEDIA_QUERY = "(prefers-color-scheme: dark)";
+ const DEFAULT_THEME_SNAPSHOT: ThemeSnapshot = {
+   theme: "system",
+@@ -153,7 +157,7 @@ function readStoredFollowSystem(theme: Theme, onReadFailure?: () => void): boole
+     onReadFailure?.();
+   }
+ 
+-  return theme === "system";
++  return theme === "system" || theme === NATIVE_GLASS_THEME_ID;
+ }
+ 
+ function isThemePreferenceMode(value: string | null): value is ThemePreferenceMode {
+@@ -202,7 +206,8 @@ export function readThemePreference(): Theme {
+       cause,
+     });
+   }
+-  if (raw !== null && isKnownThemePreference(raw)) {
++  if (raw === null) return NATIVE_GLASS_THEME_ID;
++  if (isKnownThemePreference(raw)) {
+     return canonicalThemePreference(raw);
+   }
+   return DEFAULT_THEME_SNAPSHOT.theme;
+diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
+index 21a4ca66..ea49b5fa 100644
+--- a/apps/web/src/main.tsx
++++ b/apps/web/src/main.tsx
+@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
+ 
+ import "@fontsource-variable/inter";
+ import "./index.css";
++import "./components/captains/glass/glass.css";
+ 
+ import { trackKeyboardLayout } from "@t3tools/shared/keyboardLayout";
+ import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";
+diff --git a/apps/web/src/themePalette.ts b/apps/web/src/themePalette.ts
+index 92977d0a..63c07f1c 100644
+--- a/apps/web/src/themePalette.ts
++++ b/apps/web/src/themePalette.ts
+@@ -5,6 +5,10 @@ import * as Schema from "effect/Schema";
+ import * as Atom from "effect/reactivity/Atom";
+ import { msg } from "gt-react";
+ 
++import {
++  CAPTAINS_THEME_HALVES_STORAGE_KEY,
++  NATIVE_GLASS_THEME,
++} from "./components/captains/glass/theme";
+ import type { MessageResolver } from "./i18n/messages";
+ import {
+   canonicalizeThemeDefinition as canonicalizeSharedThemeDefinition,
+@@ -106,7 +110,7 @@ const IRIS_THEME_ID = "iris" as const;
+ export const CUSTOM_THEMES_STORAGE_KEY = "t3code:themes:v1";
+ export const THEME_FOLLOW_SYSTEM_STORAGE_KEY = "t3code:theme-follow-system";
+ export const THEME_APPEARANCE_MODE_STORAGE_KEY = "t3code:theme-appearance-mode";
+-export const THEME_HALVES_STORAGE_KEY = "t3code:theme-halves:v1";
++export const THEME_HALVES_STORAGE_KEY = CAPTAINS_THEME_HALVES_STORAGE_KEY;
+ const ENVIRONMENT_THEMES_STORAGE_KEY = "t3code:environment-themes:v1";
+ 
+ const LEGACY_T3_CHAT_DARK_THEME_ID = "t3-chat-dark";
+@@ -543,7 +547,10 @@ function applyContextChipVariables(root: HTMLElement, colors: ThemeColors): void
+   }
+ }
+ 
+-const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = BUILT_IN_THEMES;
++const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = [
++  NATIVE_GLASS_THEME,
++  ...BUILT_IN_THEMES,
++];
+ 
+ export function getThemeDefinition(theme: ThemePreference): ThemeDefinition | null {
+   const themeId = themeIdFromPreference(theme);
