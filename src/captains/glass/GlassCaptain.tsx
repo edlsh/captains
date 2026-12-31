@@ -118,9 +118,7 @@ export function DockCaptain({ captain }: { readonly captain: Captain }) {
             {(isSmall ? jump : undefined) ?? thread.title}
           </span>
           {isSmall ? null : (
-            <span
-              className={cn("max-w-full truncate text-[11px]/3.5 tabular-nums", noteClassName)}
-            >
+            <span className={cn("max-w-full truncate text-[11px]/3.5 tabular-nums", noteClassName)}>
               {jump ?? note}
             </span>
           )}

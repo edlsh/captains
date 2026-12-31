@@ -402,6 +402,38 @@ describe.runIf(isGlassLayout)("glass sidebar", () => {
     expect(top()).toBe(start);
   });
 
+  it("keeps the open thread in view when Working grows, unless you scrolled away from it", async () => {
+    const chats = Array.from({ length: 40 }, (_, index) =>
+      chat(1 + Math.sign(index - 20), {
+        id: ThreadId.make(`chat-${index}`),
+        title: `Chat ${index}`,
+      }),
+    );
+    const busy = ["a", "b", "c", "d"].map((name) =>
+      chat(1, { id: ThreadId.make(name), title: name, ...working }),
+    );
+    vi.mocked(useThreadRouteTarget).mockReturnValue({
+      kind: "server",
+      threadRef: scopeThreadRef(environmentId, ThreadId.make("chat-20")),
+    });
+    await using sidebar = await openSidebar(chats);
+    const { viewport } = sidebar;
+    const roomBelow = () => boxOf(viewport).bottom - boxOf(sidebar.row(20)).bottom;
+    await expect.poll(roomBelow).toBeGreaterThanOrEqual(0);
+    const tall = viewport.clientHeight;
+
+    await act(() => useThreads.setState({ threads: [...chats, ...busy] }));
+    await expect.poll(() => viewport.clientHeight).toBeLessThan(tall);
+    await expect.poll(roomBelow).toBeGreaterThanOrEqual(0);
+
+    await act(() => useThreads.setState({ threads: chats }));
+    await expect.poll(() => viewport.clientHeight).toBe(tall);
+    viewport.scrollTop = 0;
+    await act(() => useThreads.setState({ threads: [...chats, ...busy] }));
+    await expect.poll(() => viewport.clientHeight).toBeLessThan(tall);
+    expect(viewport.scrollTop).toBe(0);
+  });
+
   it("moves a thread that needs you to the tray, and back once it doesn't", async () => {
     const start = [chat(0), chat(1, inGrowth)];
     await using sidebar = await openSidebar(start);

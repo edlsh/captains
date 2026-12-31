@@ -45,6 +45,7 @@ import { useSidebarOptions } from "../sidebarOptions";
 import { DockCrew, GlassCaptainRow, TrayCaptain } from "./GlassCaptain";
 import { GlassHeading } from "./GlassHeading";
 import { GlassSidebarContext, useGlassSidebar } from "./glassContext";
+import { keepOpenRowInView } from "./keepOpenRowInView";
 import { NeedsYouEdge } from "./NeedsYouEdge";
 
 const HEADING_BUTTON_CLASS =
@@ -94,7 +95,10 @@ export function GlassSheet(props: {
   return (
     <div className="captains-glass flex min-h-0 flex-initial flex-col overflow-hidden rounded-[18px]">
       {props.header}
-      <div className="captains-list relative flex min-h-0 flex-initial flex-col">
+      <div
+        ref={keepOpenRowInView}
+        className="captains-list relative flex min-h-0 flex-initial flex-col"
+      >
         <GlassScroll style={props.held ? { height: props.held.height } : undefined}>
           <div
             ref={props.contentRef}
