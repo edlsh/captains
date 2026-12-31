@@ -1,4 +1,7 @@
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
+  type EnvironmentThreadShell,
+  resolveThreadProviderStack,
+} from "@t3tools/client-runtime/state/models";
 import {
   hasUnseenCompletion,
   resolveThreadListStatus,
@@ -146,6 +149,27 @@ export interface SidebarPartition {
   readonly heldKeys: ReadonlySet<string>;
 }
 
+/**
+ * True when these threads are all on one agent, so an icon on each row would say nothing. It goes by
+ * the agent a thread is on now; the hover card names the ones before it.
+ */
+export function shareOneAgent(
+  threads: ReadonlyArray<Thread>,
+  agentsByEnvironment: ReadonlyMap<
+    string,
+    ReadonlyMap<string, { readonly driverKind: string; readonly displayName: string }>
+  >,
+): boolean {
+  const agents = new Set(
+    threads.map((thread) => {
+      const id = resolveThreadProviderStack(thread).at(-1)!;
+      const agent = agentsByEnvironment.get(thread.environmentId)?.get(id);
+      return agent ? `${agent.driverKind}:${agent.displayName}` : id;
+    }),
+  );
+  return agents.size <= 1;
+}
+
 export function partitionSidebar(
   threads: ReadonlyArray<Thread>,
   options: {
@@ -282,6 +306,8 @@ export interface SidebarArrangement {
   readonly rows: ReadonlyArray<Captain>;
   readonly working: ReadonlyArray<Thread>;
   readonly sections: ReadonlyArray<Section>;
+  /** The thread rows on screen above Chats. Captains are not thread rows. */
+  readonly visibleThreads: ReadonlyArray<Thread>;
   /** The rows above Chats, top to bottom: what the thread shortcuts step through first. */
   readonly visibleKeys: ReadonlyArray<string>;
 }
@@ -323,14 +349,22 @@ export function arrangeSidebar(
       };
     },
   );
-  const crewKeys = (captain: Captain) =>
-    prefs.showsCrew(captain) ? captain.workers.map(threadKeyOf) : [];
+  const crewOf = (captain: Captain) => (prefs.showsCrew(captain) ? captain.workers : []);
+  const crewKeys = (captain: Captain) => crewOf(captain).map(threadKeyOf);
   const rowKeys = (captain: Captain) => [captain.key, ...crewKeys(captain)];
   return {
     tiles,
     rows,
     working,
     sections,
+    visibleThreads: [
+      ...[...tiles, ...rows].flatMap(crewOf),
+      ...sections.flatMap((section) =>
+        prefs.isCollapsed(section.key)
+          ? []
+          : [...section.captains.flatMap(crewOf), ...section.threads],
+      ),
+    ],
     visibleKeys: [
       ...tiles.map((captain) => captain.key),
       ...tiles.flatMap(crewKeys),

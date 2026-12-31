@@ -36,7 +36,7 @@ import { ProjectFavicon, ThreadGroupIcon } from "../ProjectFavicon";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { RelativeTimeLabel } from "../sidebar/SidebarThreadRow";
 import { ThreadHoverCardTrigger } from "../ThreadHoverCard";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { cn, randomUUID } from "~/lib/utils";
 import { CalendarView } from "./CalendarView";
 import { CaptainCard, moodOf, nextRunLabel, PresenceBadge } from "./CaptainCard";
@@ -208,7 +208,7 @@ export interface CaptainSidebarProps {
   /** Without a project, the new thread goes where the current one is. */
   readonly onNewThread: (project: ScopedProjectRef | null, group?: ThreadGroup) => void;
   readonly onNewChat: () => void;
-  readonly onSettle: (ref: ScopedThreadRef) => void;
+  readonly onSettle: (threads: ReadonlyArray<Thread>) => void;
   readonly onArchive: (ref: ScopedThreadRef) => void;
   readonly onMoved: () => void;
   /** A drag that began in the chat list. */
@@ -262,7 +262,14 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
     props.environments.length > 1
       ? props.environments.find((entry) => entry.environmentId === id)?.label
       : undefined;
+  // Under every captain's name, one shared machine would say nothing. The hover card still has it.
+  const captainsShareMachine =
+    new Set(captains.map((captain) => captain.thread.environmentId)).size === 1;
   const presenceOf = (thread: Thread) => threadPresence(thread, lastVisited(thread));
+  // Pinned chats are there to stay.
+  const quietChats = props.chats.filter(
+    (thread) => thread.pinnedAt == null && presenceOf(thread) === "idle",
+  );
   const captainPresence = (captain: Captain) =>
     urgentPresence([
       presenceOf(captain.thread),
@@ -422,7 +429,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
       arranged.setOrder(placeBefore(sectionKeys, [key], sectionKeys[index - 1]!));
     else if (picked === "down")
       arranged.setOrder(placeBefore(sectionKeys, [key], sectionKeys[index + 2] ?? null));
-    else if (picked === "settle") for (const thread of done) props.onSettle(refOf(thread));
+    else if (picked === "settle") props.onSettle(done);
     else if (picked === "remove" && (await actions.dissolveSection(section)))
       arranged.setMade((names) => names.filter((name) => sectionKeyOf(name) !== key));
   };
@@ -601,10 +608,8 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
           {busy > 0 ? `${busy} ${busy === 1 ? "thread" : "threads"} running` : "Working"}
         </span>
       );
-    return (
-      [captain.role, machineOf(captain.thread.environmentId)].filter(Boolean).join(" · ") ||
-      "Captain"
-    );
+    const machine = captainsShareMachine ? null : machineOf(captain.thread.environmentId);
+    return [captain.role, machine].filter(Boolean).join(" · ") || null;
   };
 
   const crewToggle = (captain: Captain, tile = false) => {
@@ -622,8 +627,11 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
         onPointerDown={(event) => event.stopPropagation()}
         onClick={() => arranged.toggleCrew(captain)}
         className={cn(
-          "group/crew flex min-h-6 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-          tile ? "mx-auto" : "self-stretch",
+          "group/crew flex min-w-10 shrink-0 cursor-pointer items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          // In a row it ends the second line, so the times above line up from captain to captain.
+          tile
+            ? "mx-auto min-h-6 justify-center px-1"
+            : "absolute end-0 bottom-0 h-7 justify-end pe-2 pb-1",
         )}
       >
         <span
@@ -653,6 +661,8 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
     const next = nextRun(routinesOf(routines, thread));
     const nextLabel = next ? nextRunLabel(next, now) : null;
     const jump = props.jumpLabels?.get(captain.key);
+    const status = statusLine(captain);
+    const crewCount = captain.workers.length;
     return (
       <div
         key={captain.key}
@@ -663,7 +673,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
         <div
           {...captainDragProps(captain)}
           onContextMenu={(event) => void captainMenu(event, captain)}
-          className={cn(ROW_CLASS, "@container/captain", isActive && OPEN_CLASS)}
+          className={cn(ROW_CLASS, "@container/captain relative", isActive && OPEN_CLASS)}
         >
           <ThreadHoverCardTrigger
             card={card(captain)}
@@ -673,10 +683,7 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
                 type="button"
                 aria-current={isActive ? "page" : undefined}
                 onClick={() => props.onOpen(refOf(thread))}
-                className={cn(
-                  "flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg py-2 ps-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @min-[14rem]/captain:gap-3",
-                  !captain.workers.length && "pe-2",
-                )}
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @min-[14rem]/captain:gap-3"
               />
             }
           >
@@ -695,21 +702,28 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
                   {jump ?? <RelativeTimeLabel timestamp={activityOf(thread)} />}
                 </span>
               </span>
-              <span className="flex items-center justify-between gap-1.5 text-sidebar-muted-foreground text-xs">
-                <span className="truncate" dir="auto">
-                  {statusLine(captain)}
-                </span>
-                {nextLabel ? (
-                  <span
-                    className="flex shrink-0 items-center gap-1 text-2xs tabular-nums"
-                    role="img"
-                    aria-label={gt`Next run ${{ time: nextLabel }}`}
-                  >
-                    <CalendarClockIcon className="size-3" />
-                    <span className="hidden @min-[14rem]/captain:inline">{nextLabel}</span>
+              {status || nextLabel || crewCount > 0 ? (
+                <span
+                  className={cn(
+                    "flex min-h-4 items-center justify-between gap-1.5 text-sidebar-muted-foreground text-xs",
+                    crewCount > 0 && (crewCount > 9 ? "pe-10" : "pe-8.5"),
+                  )}
+                >
+                  <span className="truncate" dir="auto">
+                    {status}
                   </span>
-                ) : null}
-              </span>
+                  {nextLabel ? (
+                    <span
+                      className="flex shrink-0 items-center gap-1 text-2xs tabular-nums"
+                      role="img"
+                      aria-label={gt`Next run ${{ time: nextLabel }}`}
+                    >
+                      <CalendarClockIcon className="size-3" />
+                      <span className="hidden @min-[14rem]/captain:inline">{nextLabel}</span>
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
             </span>
           </ThreadHoverCardTrigger>
           {crewToggle(captain)}
@@ -1254,6 +1268,14 @@ export function CaptainSidebar(props: CaptainSidebarProps) {
                 <MenuPopup align="end">
                   <MenuItem onClick={props.onNewChat}>New thread</MenuItem>
                   <MenuItem onClick={() => newSection([])}>New section…</MenuItem>
+                  {quietChats.length > 0 ? (
+                    <>
+                      <MenuSeparator />
+                      <MenuItem onClick={() => props.onSettle(quietChats)}>
+                        {`Settle ${quietChats.length} quiet`}
+                      </MenuItem>
+                    </>
+                  ) : null}
                 </MenuPopup>
               </Menu>
             )}
